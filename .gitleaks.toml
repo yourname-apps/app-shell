@@ -1,0 +1,8 @@
+# gitleaks: blocks commits that contain keys, tokens or passwords (R2).
+title = "app-shell secret rules"
+
+# Start from gitleaks' built-in rules (hundreds of known key formats).
+[extend]
+useDefault = true
+
+# Allowlist: empty on purpose. Add an entry only for a proven false alarm, with a comment saying why.
