@@ -1,0 +1,25 @@
+# Secrets and local settings: never committed
+.env
+.env.*
+!.env.example
+.dev.vars
+*.pem
+*.key
+
+# Database dumps and backups: they hold data, so they never go in the repo
+*.dump
+*.sql.gz
+backups/
+
+# Tool folders and build output
+node_modules/
+.wrangler/
+dist/
+coverage/
+supabase/.branches/
+supabase/.temp/
+*.log
+
+# Operating-system clutter
+.DS_Store
+Thumbs.db

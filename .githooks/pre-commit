@@ -1,0 +1,8 @@
+#!/bin/sh
+# Pre-commit secret check (R2): stops the commit if a key or password is about to be saved.
+if ! command -v gitleaks >/dev/null 2>&1; then
+  echo "gitleaks is not installed, so the commit is blocked. Install it: scoop install gitleaks"
+  exit 1
+fi
+# --staged: scan only what is being committed; --redact: never print the secret itself
+gitleaks git --pre-commit --staged --redact --verbose
