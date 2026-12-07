@@ -183,6 +183,7 @@
   },
 
   "auth": {
+    "hook": { "custom_access_token": { "enabled": true, "uri": "pg-functions://postgres/app_private/custom_access_token_hook" } },
     "enabled": true,
     // The base URL of your website. Used as an allow-list for redirects and for constructing URLs used
     // in emails.
@@ -344,7 +345,7 @@
     //   // This hook runs before a token is issued and allows you to add additional claims based on the authentication method used.
     //   "custom_access_token": {
     //     "enabled": true,
-    //     "uri": "pg-functions://<database>/<schema>/<hook_name>"
+    //     "uri": "pg-functions://postgres/app_private/custom_access_token_hook"
     //   }
     // },
 
