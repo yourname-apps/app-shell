@@ -54,7 +54,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Install the Supabase CLI
-        uses: supabase/setup-cli@v2
+        uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3
         with:
           version: 3.5.0              # same version as on the laptop
       - name: Build a fresh database from the migrations
