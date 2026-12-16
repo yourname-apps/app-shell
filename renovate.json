@@ -3,5 +3,12 @@
   "extends": ["config:recommended", "helpers:pinGitHubActionDigests"],
   "minimumReleaseAge": "3 days",
   "labels": ["dependencies"],
-  "vulnerabilityAlerts": { "enabled": true, "labels": ["security"] }
+  "vulnerabilityAlerts": { "enabled": true, "labels": ["security"] },
+  "packageRules": [
+    {
+      "description": "Pins lock the version already in use (no new code) and have no release date, so they skip the 3-day wait",
+      "matchUpdateTypes": ["pin", "pinDigest"],
+      "minimumReleaseAge": null
+    }
+  ]
 }
