@@ -1,0 +1,9 @@
+// API Worker settings, read by wrangler deploy.
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "api-worker",                // generic name, per the shell naming rule
+  "main": "src/index.js",
+  "compatibility_date": "2026-12-01",  // pins how the Cloudflare runtime behaves for this Worker
+  "workers_dev": true,                 // public test address on workers.dev (no custom domain yet)
+  "preview_urls": false                // no extra preview address per version
+}
