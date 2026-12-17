@@ -1,8 +1,17 @@
 #!/bin/sh
-# Pre-commit secret check (R2): stops the commit if a key or password is about to be saved.
-if ! command -v gitleaks >/dev/null 2>&1; then
-  echo "gitleaks is not installed, so the commit is blocked. Install it: scoop install gitleaks"
-  exit 1
+# Pre-commit guard, runs before every commit on this laptop:
+# 1) gitleaks blocks passwords, keys and tokens (R2)
+# 2) your real domain (from the git-ignored shell.local.json) can never be committed, so the template stays generic
+gitleaks git --pre-commit --staged --redact --verbose || exit 1
+
+if [ -f shell.local.json ]; then
+  domain=$(sed -n 's/.*"domain"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' shell.local.json | head -n 1)
+  if [ -n "$domain" ] && [ "$domain" != "example.com" ]; then
+    if git diff --cached --no-color -U0 | grep -i -F -q -- "$domain"; then
+      echo "Blocked: the staged changes contain your real domain ($domain)."
+      echo "Keep it only in shell.local.json (git-ignored). Use example.com or YOUR-DOMAIN in committed files."
+      exit 1
+    fi
+  fi
 fi
-# --staged: scan only what is being committed; --redact: never print the secret itself
-gitleaks git --pre-commit --staged --redact --verbose
+exit 0
