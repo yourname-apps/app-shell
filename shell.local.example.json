@@ -1,4 +1,5 @@
 {
   "domain": "example.com",
-  "allowedOrigins": ["https://example.com"]
+  "allowedOrigins": ["https://example.com"],
+  "supabaseUrl": "https://YOUR-PROJECT-REF.supabase.co"
 }
