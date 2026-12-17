@@ -23,3 +23,5 @@ supabase/.temp/
 # Operating-system clutter
 .DS_Store
 Thumbs.db
+shell.local.json
+workers/api/wrangler.generated.jsonc
