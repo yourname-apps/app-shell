@@ -4,7 +4,8 @@
   "description": "Empty, security-first app shell template",
   "scripts": {
     "deploy": "node scripts/deploy.mjs",
-    "deploy:dry": "node scripts/deploy.mjs --dry-run"
+    "deploy:dry": "node scripts/deploy.mjs --dry-run",
+    "test:worker": "node --test workers/api/test/index.test.mjs"
   },
   "devDependencies": {
     "wrangler": "4.173.1"
@@ -12,5 +13,6 @@
   "allowScripts": {
     "esbuild@0.28.2": true,
     "workerd@1.20261208.1": true
-  }
+  },
+  "type": "module"
 }
