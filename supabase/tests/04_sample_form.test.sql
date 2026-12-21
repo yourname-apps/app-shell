@@ -23,7 +23,7 @@ select is((select relrowsecurity from pg_class where oid = 'app_private.sample_f
 -- pgTAP's own helper functions live in the extensions schema. Let app_public use them for this test only
 -- (the whole file ends with rollback, so these grants never stay).
 grant usage on schema extensions to app_public;
-grant execute on all functions in schema extensions to app_public;
+do $$ declare f regprocedure; begin for f in select p.oid::regprocedure from pg_proc p join pg_depend d on d.classid = 'pg_proc'::regclass and d.objid = p.oid and d.deptype = 'e' join pg_extension e on e.oid = d.refobjid and e.extname = 'pgtap' loop execute format('grant execute on function %s to app_public', f); end loop; end $$;  -- only pgTAP's own functions; newer images keep Supabase-internal functions in extensions that may not be granted
 
 -- Act as the public role, exactly like the API Worker will
 set local role app_public;
