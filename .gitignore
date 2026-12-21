@@ -25,3 +25,4 @@ supabase/.temp/
 Thumbs.db
 shell.local.json
 workers/api/wrangler.generated.jsonc
+workers/ai-tools/wrangler.generated.jsonc

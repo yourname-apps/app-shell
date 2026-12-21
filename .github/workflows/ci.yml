@@ -73,3 +73,17 @@ jobs:
           persist-credentials: false
       - name: Run the API Worker tests (Node's built-in test runner, nothing to install)
         run: node --test workers/api/test/index.test.mjs
+
+  tools-tests:
+    name: tools-tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Install the exact dependencies from the lock file, without running any install scripts
+        run: npm ci --ignore-scripts
+      - name: Run the AI tools Worker tests (offline - fake GitHub and database, real OAuth library)
+        run: npm run test:tools
