@@ -5,7 +5,8 @@
   "scripts": {
     "deploy": "node scripts/deploy.mjs",
     "deploy:dry": "node scripts/deploy.mjs --dry-run",
-    "test:worker": "node --test workers/api/test/index.test.mjs"
+    "test:worker": "node --test workers/api/test/index.test.mjs",
+    "test:tools": "node --import ./workers/ai-tools/test/cloudflare-shim.mjs --test workers/ai-tools/test/units.test.mjs workers/ai-tools/test/oauth-flow.test.mjs"
   },
   "devDependencies": {
     "wrangler": "4.176.0"
@@ -14,5 +15,8 @@
     "esbuild@0.28.2": true,
     "workerd@1.20261216.1": true
   },
-  "type": "module"
+  "type": "module",
+  "dependencies": {
+    "@cloudflare/workers-oauth-provider": "1.5.0"
+  }
 }

@@ -1,5 +1,7 @@
 {
   "domain": "example.com",
   "allowedOrigins": ["https://example.com"],
-  "supabaseUrl": "https://YOUR-PROJECT-REF.supabase.co"
+  "supabaseUrl": "https://YOUR-PROJECT-REF.supabase.co",
+  "githubUserId": "YOUR-NUMERIC-GITHUB-ID",
+  "toolsKvId": "SET-IN-STEP-5"
 }

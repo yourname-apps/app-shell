@@ -1,0 +1,14 @@
+// AI tools Worker settings, read by scripts/deploy.mjs (which adds your domain, GitHub user id,
+// Supabase address and key-value store id from the git-ignored shell.local.json).
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "ai-tools-worker",            // generic name, per the shell naming rule
+  "main": "src/index.js",
+  "compatibility_date": "2026-12-01",   // pins how the Cloudflare runtime behaves for this Worker
+  "workers_dev": false,                 // never on workers.dev: it would skip the domain's firewall
+  "preview_urls": false,                // no extra preview address per version
+  // Per-person limit on tool calls: 60 per 60 seconds in each Cloudflare location (period must be 10 or 60).
+  "ratelimits": [
+    { "name": "TOOLS_LIMITER", "namespace_id": "1002", "simple": { "limit": 60, "period": 60 } }
+  ]
+}
