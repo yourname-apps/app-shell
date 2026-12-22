@@ -1,0 +1,31 @@
+# Key inventory
+
+Every key, password and token the shell uses: its name, where the value lives, what it can do and when to
+rotate it. **Never put values here.** Values live only in the password manager or in the service's own
+secret store. Keep the "Last rotated" dates in the password manager item (custom field "Last rotated"),
+so this file never needs real values or dates for a specific app.
+
+Naming in the password manager: `<project> · <what>` (for example `<project> · backup_reader`).
+
+| Key | Lives in | Can do | Used by | Rotate |
+|---|---|---|---|---|
+| Database owner password (`postgres`) | Password manager | Everything in the database | You, for migrations only | Yearly, and after any incident |
+| `backup_reader` password | Password manager; GitHub secret `BACKUP_DATABASE_PASSWORD` | Read all data, nothing else | Nightly backup, weekly check | Yearly; letters and numbers only |
+| Service account `api-worker` (role app_public) | Password manager; Worker secrets of the API Worker | Call the public form functions only | API Worker | Yearly |
+| Service accounts `ai-reader` / `ai-writer` (app_read / app_write) | Password manager; Worker secrets of the AI tools Worker | Read views / audited writes to listed tables | AI tools Worker | Yearly |
+| Supabase publishable key | Worker secrets | Nothing on its own (RLS and roles decide) | Both Workers | When Supabase rotates keys |
+| Supabase JWT signing key (ECC) | Supabase (never exported) | Signs every login token | Supabase Auth | Only after an incident (rotate in Supabase) |
+| GitHub OAuth app client secret | Password manager; Worker secret of the AI tools Worker | Lets the AI tools sign you in with GitHub | AI tools Worker | Yearly |
+| AI tools Worker secrets (all) | Cloudflare (`npx wrangler secret list --name <worker>`) | See the rows above | AI tools Worker | With the key each one holds |
+| Turnstile secret | Cloudflare Turnstile; Worker secret `TURNSTILE_SECRET` | Verify form challenges | API Worker | Yearly |
+| R2 token (bucket-scoped, Object Read & Write) | Password manager; GitHub secrets `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | Add and read files in the backup bucket; can't delete or overwrite (bucket lock) | Nightly backup, weekly check | Yearly |
+| Backup encryption key, private (`AGE-SECRET-KEY-…`) | Password manager only | Opens every backup | You, for restores | Only if it may have leaked: new key pair, then keep the old private key until its backups expire |
+| Backup encryption key, public (`age1…`) | GitHub variable `BACKUP_AGE_RECIPIENT` | Locks backups (not secret) | Nightly backup | With the private key |
+| Wrangler login | OS keyring, narrow scopes; log out after deploys | Deploy Workers | You | Each session (`npx wrangler logout`) |
+| GitHub, Cloudflare, Supabase, password manager accounts | Passkeys or hardware keys | Admin of everything | You | Review the access list quarterly |
+
+## After an incident
+
+Rotate in this order: the key that leaked → anything it could read or reach → the database owner password →
+service accounts → R2 token → OAuth client secret. After each rotation: redeploy or update the secret,
+run the health check (`gh workflow run health.yml`) and, for backup keys, the nightly backup by hand.

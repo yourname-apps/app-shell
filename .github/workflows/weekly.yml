@@ -1,0 +1,116 @@
+# Weekly security check (Phase 5). Every Monday, checks the things that can stop quietly:
+# backups, the health check, scheduled workflows, update PRs, refused AI calls and new accounts.
+# It opens an issue with the result, so watching the repository emails it to you every week:
+# if the weekly email stops coming, that is itself the alarm.
+# The repository is public, so the issue and the log show only PASS / ATTENTION per check,
+# never counts, names or the domain. Look at details yourself (docs/incident-plan.md).
+name: Weekly check
+
+on:
+  schedule:
+    - cron: '23 16 * * 1'      # Mondays 16:23 UTC (8:23 AM in Los Angeles in winter)
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+  actions: read                # read workflow states and runs
+  pull-requests: read          # find update PRs left open too long
+  issues: write                # post the weekly result
+
+concurrency:
+  group: weekly-check
+  cancel-in-progress: false
+
+jobs:
+  weekly:
+    name: weekly
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+    steps:
+      - name: Run the checks
+        env:
+          BACKUP_DATABASE_URL: ${{ secrets.BACKUP_DATABASE_URL }}
+          PGPASSWORD: ${{ secrets.BACKUP_DATABASE_PASSWORD }}
+          R2_BUCKET: ${{ vars.R2_BUCKET }}
+          R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+          AWS_REQUEST_CHECKSUM_CALCULATION: when_required
+          AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
+        run: |
+          set -u
+          bad=0
+          : > summary.md
+          line() { echo "| $1 | $2 |" >> summary.md; echo "$2  $1"; if [ "$2" = "ATTENTION" ]; then bad=1; fi; }
+          echo "| Check | Result |" >> summary.md; echo "|---|---|" >> summary.md
+
+          # 1. Scheduled workflows still switched on (GitHub turns them off after 60 quiet days).
+          off=$(gh api "repos/$REPO/actions/workflows" --jq '[.workflows[] | select(.state == "disabled_inactivity")] | length')
+          if [ "$off" = "0" ]; then line "Scheduled workflows switched on" PASS; else line "Scheduled workflows switched on" ATTENTION; fi
+
+          # 2. Backups: newest file under 26 hours old, unless backups were paused on purpose.
+          bstate=$(gh api "repos/$REPO/actions/workflows/backup.yml" --jq .state 2>/dev/null || echo missing)
+          if [ "$bstate" = "disabled_manually" ]; then
+            line "Nightly backup (paused on purpose)" INFO
+          elif [ -z "${R2_BUCKET}" ] || [ -z "${R2_ENDPOINT}" ]; then
+            line "Nightly backup (not configured here)" INFO
+          else
+            newest=$(aws s3api list-objects-v2 --bucket "$R2_BUCKET" --prefix backups/2 --endpoint-url "$R2_ENDPOINT" \
+                     --query 'sort_by(Contents, &LastModified)[-1].LastModified' --output text 2>/dev/null || echo none)
+            if [ "$newest" = "none" ] || [ "$newest" = "None" ]; then
+              line "Newest backup under 26 hours old" ATTENTION
+            else
+              age=$(( $(date -u +%s) - $(date -u -d "$newest" +%s) ))
+              if [ "$age" -lt 93600 ]; then line "Newest backup under 26 hours old" PASS; else line "Newest backup under 26 hours old" ATTENTION; fi
+            fi
+          fi
+
+          # 3. The last scheduled health check passed.
+          hc=$(gh run list -R "$REPO" --workflow health.yml --event schedule --limit 1 --json conclusion --jq '.[0].conclusion // "none"' 2>/dev/null || echo none)
+          if [ "$hc" = "success" ]; then line "Last scheduled health check passed" PASS
+          elif [ "$hc" = "none" ]; then line "Last scheduled health check (none yet)" INFO
+          else line "Last scheduled health check passed" ATTENTION; fi
+
+          # 4. C2: no update PR left open more than 30 days.
+          old=$(gh pr list -R "$REPO" --state open --limit 100 --json author,createdAt \
+                --jq '[.[] | select(.author.login | test("renovate")) | select((now - (.createdAt | fromdateiso8601)) > 2592000)] | length')
+          if [ "$old" = "0" ]; then line "No update PR open over 30 days (C2)" PASS; else line "No update PR open over 30 days (C2)" ATTENTION; fi
+
+          # 5 and 6. Database: refused AI calls and new accounts in the last 7 days (read-only role).
+          if [ -z "${BACKUP_DATABASE_URL}" ] || [ "$bstate" = "disabled_manually" ]; then
+            line "Database checks (database paused or not configured)" INFO
+          else
+            command -v psql >/dev/null || { sudo apt-get install -y -qq postgresql-client >/dev/null; }
+            res=$(psql "$BACKUP_DATABASE_URL" -X -A -t -F ' ' -c "select
+                    (select count(*) from audit.ai_calls where at > now() - interval '7 days' and not ok),
+                    (select count(*) from auth.users where created_at > now() - interval '7 days')" 2>/dev/null || echo fail)
+            if [ "$res" = "fail" ]; then
+              line "Database reachable for checks" ATTENTION
+            else
+              set -- $res
+              if [ "$1" = "0" ]; then line "No refused AI calls this week" PASS; else line "Refused AI calls this week" ATTENTION; fi
+              if [ "$2" = "0" ]; then line "No new accounts this week" PASS; else line "New accounts this week" ATTENTION; fi
+            fi
+          fi
+
+          if [ "$bad" = "0" ]; then echo "PASS" > result.txt; else echo "ATTENTION" > result.txt; fi
+          cat summary.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Post the weekly result (an issue, so it reaches your inbox)
+        run: |
+          set -eu
+          result=$(cat result.txt)
+          {
+            echo "Weekly security check: **$result**"
+            echo
+            cat summary.md
+            echo
+            echo "ATTENTION means: look now, using docs/incident-plan.md. INFO is expected while something is paused on purpose."
+          } > body.md
+          url=$(gh issue create -R "$REPO" --title "Weekly check $(date -u +%Y-%m-%d): $result" --body-file body.md)
+          if [ "$result" = "PASS" ]; then gh issue close "$url" -R "$REPO" --comment "All checks passed; closed automatically." >/dev/null; fi
+          if [ "$result" != "PASS" ]; then echo "::error::Weekly check needs attention: see $url"; exit 1; fi
