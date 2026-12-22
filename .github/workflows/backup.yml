@@ -5,7 +5,8 @@
 # A copy of the template without these settings skips the job (it does nothing and passes).
 #
 # Settings (Settings -> Secrets and variables -> Actions):
-#   secrets:   BACKUP_DATABASE_URL  (session pooler URL for backup_reader, with sslmode=require)
+#   secrets:   BACKUP_DATABASE_URL  (session pooler URL for backup_reader, sslmode=require, NO password in it)
+#              BACKUP_DATABASE_PASSWORD  (backup_reader's password, kept apart so GitHub always masks it whole)
 #              R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_ENDPOINT  (the bucket-scoped token)
 #   variables: R2_BUCKET (e.g. shell-backups), BACKUP_AGE_RECIPIENT (public key, age1...),
 #              BACKUP_PG_MAJOR (the database's major version, e.g. 17)
@@ -36,16 +37,19 @@ jobs:
         id: cfg
         env:
           DB: ${{ secrets.BACKUP_DATABASE_URL }}
+          DBPW: ${{ secrets.BACKUP_DATABASE_PASSWORD }}
           KEY: ${{ secrets.R2_ACCESS_KEY_ID }}
           RCPT: ${{ vars.BACKUP_AGE_RECIPIENT }}
           BUCKET: ${{ vars.R2_BUCKET }}
           PGMAJOR: ${{ vars.BACKUP_PG_MAJOR }}
         run: |
-          if [ -z "$DB" ] || [ -z "$KEY" ] || [ -z "$RCPT" ] || [ -z "$BUCKET" ] || [ -z "$PGMAJOR" ]; then
+          if [ -z "$DB" ] || [ -z "$DBPW" ] || [ -z "$KEY" ] || [ -z "$RCPT" ] || [ -z "$BUCKET" ] || [ -z "$PGMAJOR" ]; then
             echo "::notice::Backup settings not configured in this repository: skipping."
             echo "run=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
+          # The URL must not carry a password: a malformed one can be echoed into the public log by pg_dump.
+          case "$DB" in *://*:*@*) echo "::error::BACKUP_DATABASE_URL must not contain a password; put it in BACKUP_DATABASE_PASSWORD"; exit 1;; esac
           case "$RCPT" in age1*) ;; *) echo "::error::BACKUP_AGE_RECIPIENT must be an age public key (age1...)"; exit 1;; esac
           case "$PGMAJOR" in ''|*[!0-9]*) echo "::error::BACKUP_PG_MAJOR must be a number like 17"; exit 1;; esac
           echo "run=true" >> "$GITHUB_OUTPUT"
@@ -70,6 +74,7 @@ jobs:
         if: steps.cfg.outputs.run == 'true'
         env:
           BACKUP_DATABASE_URL: ${{ secrets.BACKUP_DATABASE_URL }}
+          PGPASSWORD: ${{ secrets.BACKUP_DATABASE_PASSWORD }}   # libpq reads the password from here, never from the URL
           BACKUP_AGE_RECIPIENT: ${{ vars.BACKUP_AGE_RECIPIENT }}
           R2_BUCKET: ${{ vars.R2_BUCKET }}
           R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
