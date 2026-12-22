@@ -1,0 +1,55 @@
+# Health check (Phase 5, alerts). Every 6 hours, from outside, checks that the live Workers
+# answer and that the edge allow-lists still block unknown paths. A failed run makes GitHub
+# email you ("Only notify for failed workflows" in your GitHub notification settings).
+# The domain is NOT in the template: it comes from the repository variable SHELL_DOMAIN.
+# Copies of the template without that variable skip the check. Run it by hand with
+# test_alert = true to send yourself a test alert.
+name: Health check
+
+on:
+  schedule:
+    - cron: '41 */6 * * *'     # 00:41, 06:41, 12:41, 18:41 UTC
+  workflow_dispatch:
+    inputs:
+      test_alert:
+        description: 'Fail on purpose, to test that the alert email reaches you'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read               # the job needs nothing else from GitHub
+
+concurrency:
+  group: health-check
+  cancel-in-progress: false
+
+jobs:
+  health:
+    name: health
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Test alert (only when asked)
+        if: ${{ inputs.test_alert }}
+        run: |
+          echo "::error::Test alert: this run failed on purpose. If an email about it reached you, alerts work."
+          exit 1
+
+      - name: Check the live endpoints
+        env:
+          DOMAIN: ${{ vars.SHELL_DOMAIN }}
+        run: |
+          set -u
+          if [ -z "$DOMAIN" ]; then echo "::notice::SHELL_DOMAIN not set in this repository: skipping."; exit 0; fi
+          fail=0
+          # check <name> <url> <expected status>. Prints names only, never the URL, so the log stays generic.
+          check() {
+            code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 15 --retry 2 --retry-all-errors "$2" || true)
+            if [ "$code" = "$3" ]; then echo "OK    $1 ($code)"; else echo "::error::$1: expected $3, got $code"; fail=1; fi
+          }
+          check "API health"                 "https://api.${DOMAIN}/health" 200
+          check "API edge allow-list"        "https://api.${DOMAIN}/not-a-real-path" 403
+          check "AI tools sign-in metadata"  "https://tools.${DOMAIN}/.well-known/oauth-authorization-server" 200
+          check "AI tools needs sign-in"     "https://tools.${DOMAIN}/mcp" 401
+          check "AI tools edge allow-list"   "https://tools.${DOMAIN}/not-a-real-path" 403
+          exit $fail
