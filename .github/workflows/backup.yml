@@ -1,0 +1,97 @@
+# Nightly encrypted backup (Phase 5, checklist rows R3, R4, "No backups").
+# pg_dump (as the read-only backup_reader) -> age encryption with the PUBLIC key -> Cloudflare R2.
+# The plain dump never touches the disk: it is encrypted as it streams out of pg_dump.
+# Only the private key (kept in your password manager, never here, never in Cloudflare) can open a backup.
+# A copy of the template without these settings skips the job (it does nothing and passes).
+#
+# Settings (Settings -> Secrets and variables -> Actions):
+#   secrets:   BACKUP_DATABASE_URL  (session pooler URL for backup_reader, with sslmode=require)
+#              R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_ENDPOINT  (the bucket-scoped token)
+#   variables: R2_BUCKET (e.g. shell-backups), BACKUP_AGE_RECIPIENT (public key, age1...),
+#              BACKUP_PG_MAJOR (the database's major version, e.g. 17)
+name: Nightly backup
+
+on:
+  schedule:
+    - cron: '17 10 * * *'      # every day at 10:17 UTC (2:17 AM in Los Angeles in winter)
+  workflow_dispatch: {}         # "Run workflow" button, for the first run and for tests
+
+permissions:
+  contents: read               # the job needs nothing else from GitHub
+
+concurrency:
+  group: nightly-backup
+  cancel-in-progress: false    # never cut a running backup short
+
+jobs:
+  backup:
+    name: backup
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      AGE_VERSION: v1.4.0
+      AGE_SHA256: 63d2f666efd5456eff86c956449ecb322f2b6eb6c5a5af4714ebb318650867cd   # age-v1.4.0-linux-amd64.tar.gz
+    steps:
+      - name: Check the settings (skip in copies of the template without backups)
+        id: cfg
+        env:
+          DB: ${{ secrets.BACKUP_DATABASE_URL }}
+          KEY: ${{ secrets.R2_ACCESS_KEY_ID }}
+          RCPT: ${{ vars.BACKUP_AGE_RECIPIENT }}
+          BUCKET: ${{ vars.R2_BUCKET }}
+          PGMAJOR: ${{ vars.BACKUP_PG_MAJOR }}
+        run: |
+          if [ -z "$DB" ] || [ -z "$KEY" ] || [ -z "$RCPT" ] || [ -z "$BUCKET" ] || [ -z "$PGMAJOR" ]; then
+            echo "::notice::Backup settings not configured in this repository: skipping."
+            echo "run=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          case "$RCPT" in age1*) ;; *) echo "::error::BACKUP_AGE_RECIPIENT must be an age public key (age1...)"; exit 1;; esac
+          case "$PGMAJOR" in ''|*[!0-9]*) echo "::error::BACKUP_PG_MAJOR must be a number like 17"; exit 1;; esac
+          echo "run=true" >> "$GITHUB_OUTPUT"
+
+      - name: Install pg_dump ${{ vars.BACKUP_PG_MAJOR }} (official PostgreSQL apt repository)
+        if: steps.cfg.outputs.run == 'true'
+        run: |
+          sudo apt-get install -y -qq postgresql-common >/dev/null   # provides the repository setup script
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y >/dev/null
+          sudo apt-get install -y -qq "postgresql-client-${{ vars.BACKUP_PG_MAJOR }}" >/dev/null
+          "/usr/lib/postgresql/${{ vars.BACKUP_PG_MAJOR }}/bin/pg_dump" --version
+
+      - name: Install age ${{ env.AGE_VERSION }} (checksum pinned)
+        if: steps.cfg.outputs.run == 'true'
+        run: |
+          curl -fsSL -o age.tgz "https://github.com/FiloSottile/age/releases/download/${AGE_VERSION}/age-${AGE_VERSION}-linux-amd64.tar.gz"
+          echo "${AGE_SHA256}  age.tgz" | sha256sum -c -
+          tar -xzf age.tgz && sudo install -m 0755 age/age /usr/local/bin/age
+          age --version
+
+      - name: Dump, encrypt and upload
+        if: steps.cfg.outputs.run == 'true'
+        env:
+          BACKUP_DATABASE_URL: ${{ secrets.BACKUP_DATABASE_URL }}
+          BACKUP_AGE_RECIPIENT: ${{ vars.BACKUP_AGE_RECIPIENT }}
+          R2_BUCKET: ${{ vars.R2_BUCKET }}
+          R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+          AWS_REQUEST_CHECKSUM_CALCULATION: when_required   # R2 compatibility with newer AWS CLI defaults
+          AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
+        run: |
+          set -euo pipefail
+          umask 077
+          stamp=$(date -u +%Y-%m-%dT%H%M%SZ)
+          key="backups/$(date -u +%Y/%m)/backup-${stamp}.dump.age"
+          # Custom format (pg_restore can pick tables), no large objects (pg_read_all_data doesn't cover them).
+          "/usr/lib/postgresql/${{ vars.BACKUP_PG_MAJOR }}/bin/pg_dump" "$BACKUP_DATABASE_URL" \
+              --format=custom --compress=6 --no-large-objects \
+            | age -r "$BACKUP_AGE_RECIPIENT" -o backup.dump.age
+          size=$(stat -c %s backup.dump.age)
+          if [ "$size" -lt 1024 ]; then echo "::error::Backup is suspiciously small (${size} bytes)"; exit 1; fi
+          aws s3 cp backup.dump.age "s3://${R2_BUCKET}/${key}" --endpoint-url "$R2_ENDPOINT" --only-show-errors
+          # Read it back from R2 and compare sizes, so a broken upload fails the run.
+          remote=$(aws s3api head-object --bucket "$R2_BUCKET" --key "$key" --endpoint-url "$R2_ENDPOINT" --query ContentLength --output text)
+          if [ "$remote" != "$size" ]; then echo "::error::Uploaded size ${remote} differs from ${size}"; exit 1; fi
+          rm -f backup.dump.age
+          echo "Backup uploaded: ${key} (${size} bytes, encrypted)" | tee -a "$GITHUB_STEP_SUMMARY"
