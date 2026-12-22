@@ -32,6 +32,9 @@ const API_HEADERS = {
   'x-content-type-options': 'nosniff',
   'referrer-policy': 'no-referrer',
   'content-security-policy': "default-src 'none'; frame-ancestors 'none'",
+  'permissions-policy': 'camera=(), microphone=(), geolocation=(), payment=(), usb=()',
+  'cross-origin-resource-policy': 'same-origin',
+  'strict-transport-security': 'max-age=15552000; includeSubDomains',   // HTTPS only, 6 months
 };
 
 /** Only Claude may register as a client: every redirect address must be one of Claude's callbacks. */
@@ -160,7 +163,15 @@ async function callback(request, env, ctx, s) {
 // ---------------------------------------------------------------- routing
 const under = (path, prefix) => path === prefix || path.startsWith(`${prefix}/`);
 
-export default {
+// Every response, whichever part made it (our code or the OAuth library), gets the shell's security
+// headers where it lacks them: found by the outside scan in Phase 6. Headers already set are kept.
+export function harden(res) {
+  const out = new Response(res.body, res);   // a copy: some responses (redirects) can't be changed
+  for (const [k, v] of Object.entries(API_HEADERS)) if (!out.headers.has(k)) out.headers.set(k, v);
+  return out;
+}
+
+const app = {
   async fetch(request, env, ctx) {
     const s = servers(env);
     const path = new URL(request.url).pathname;
@@ -179,5 +190,11 @@ export default {
       console.log(JSON.stringify({ path, status: 500, reason: 'internal' }));
       return messagePage(500, 'Something went wrong', 'Try again in a minute.');
     }
+  },
+};
+
+export default {
+  async fetch(request, env, ctx) {
+    return harden(await app.fetch(request, env, ctx));
   },
 };

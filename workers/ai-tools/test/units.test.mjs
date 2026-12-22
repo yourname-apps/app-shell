@@ -160,3 +160,32 @@ test('consent page: everything from the client is escaped', () => {
   assert.match(html, /value="h&#34;1"/);
   assert.equal(escape(`&<>"'`), '&#38;&#60;&#62;&#34;&#39;');
 });
+
+// ---------- security headers (outside scan, Phase 6)
+import { createHash } from 'node:crypto';
+import { STYLE, PAGE_HEADERS } from '../src/pages.js';
+import { harden } from '../src/index.js';
+
+test('consent page: its one inline style is allowed by exact hash, never unsafe-inline', () => {
+  const csp = PAGE_HEADERS['content-security-policy'];
+  assert.doesNotMatch(csp, /unsafe-inline/);
+  const hash = createHash('sha256').update(STYLE, 'utf8').digest('base64');
+  assert.ok(csp.includes(`style-src 'sha256-${hash}'`), 'STYLE changed: put its new sha256 in pages.js');
+});
+
+test('pages: browser features off, no embedding by other sites, HTTPS only', () => {
+  assert.match(PAGE_HEADERS['strict-transport-security'], /^max-age=15552000; includeSubDomains$/);
+  assert.equal(PAGE_HEADERS['permissions-policy'], 'camera=(), microphone=(), geolocation=(), payment=(), usb=()');
+  assert.equal(PAGE_HEADERS['cross-origin-resource-policy'], 'same-origin');
+});
+
+test('every response gets the security headers, without replacing ones already set', async () => {
+  const r = harden(Response.redirect('https://example.com/next', 302));
+  assert.equal(r.status, 302);
+  assert.equal(r.headers.get('location'), 'https://example.com/next');
+  for (const h of ['content-security-policy', 'x-content-type-options', 'referrer-policy', 'cache-control', 'permissions-policy', 'cross-origin-resource-policy', 'strict-transport-security']) {
+    assert.ok(r.headers.get(h), `missing ${h}`);
+  }
+  const page = harden(new Response('x', { headers: { 'content-security-policy': "default-src 'self'" } }));
+  assert.equal(page.headers.get('content-security-policy'), "default-src 'self'");
+});
