@@ -22,7 +22,8 @@ or a report from someone else.
 
 - `audit.log` and `audit.ai_calls` in the Supabase SQL Editor (newest first).
 - Supabase → Logs (Postgres, Auth, Supavisor), filtered on the role or user involved.
-- Cloudflare → Security → Events, and Workers → each Worker → Logs.
+- Cloudflare → Security → Events, and Workers → each Worker → Logs → **Live** (real-time). Stored Worker
+  logs are off on purpose (no personal data kept), so start the live view as soon as you suspect something.
 - GitHub → Actions runs and the Security tab (secret scanning).
 - Write down: first bad event, what was read or changed, which key or account was used.
 

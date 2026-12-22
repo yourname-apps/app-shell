@@ -7,13 +7,16 @@ export const PAGE_HEADERS = {
   'x-content-type-options': 'nosniff',
   'referrer-policy': 'no-referrer',
   'x-frame-options': 'DENY',
-  // No scripts at all; only this inline style; the form may post only back to this server.
-  'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; form-action 'self' https://github.com https://claude.ai https://claude.com; frame-ancestors 'none'; base-uri 'none'",
+  'permissions-policy': 'camera=(), microphone=(), geolocation=(), payment=(), usb=()',
+  'cross-origin-resource-policy': 'same-origin',
+  'strict-transport-security': 'max-age=15552000; includeSubDomains',   // HTTPS only, 6 months
+  // No scripts at all; only this one inline style (allowed by its exact hash; a test recomputes it); the form may post only back to this server.
+  'content-security-policy': "default-src 'none'; style-src 'sha256-U0oNy4ALP3Fh/g3o1cx7Hjb/fVOaBEBy9uq9xkubwk4='; form-action 'self' https://github.com https://claude.ai https://claude.com; frame-ancestors 'none'; base-uri 'none'",
 };
 
 export const escape = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
-const STYLE = 'body{font:16px/1.5 system-ui,sans-serif;max-width:34rem;margin:3rem auto;padding:0 1rem;color:#222}'
+export const STYLE = 'body{font:16px/1.5 system-ui,sans-serif;max-width:34rem;margin:3rem auto;padding:0 1rem;color:#222}'
   + 'h1{font-size:1.3rem}.box{border:1px solid #ddd;border-radius:8px;padding:.8rem 1rem;margin:1rem 0}'
   + 'button{font:inherit;padding:.5rem 1.2rem;margin-right:.5rem;border-radius:6px;border:1px solid #999;cursor:pointer}'
   + '.ok{background:#1f6feb;color:#fff;border-color:#1f6feb}.warn{color:#9a6700}';

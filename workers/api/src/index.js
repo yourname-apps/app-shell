@@ -19,6 +19,9 @@ const BASE_HEADERS = {
   'x-content-type-options': 'nosniff',                                // browsers must not guess types
   'referrer-policy': 'no-referrer',
   'content-security-policy': "default-src 'none'; frame-ancestors 'none'",  // an API response is never a page
+  'permissions-policy': 'camera=(), microphone=(), geolocation=(), payment=(), usb=()',  // no browser features
+  'cross-origin-resource-policy': 'same-origin',                     // other sites can't embed responses
+  'strict-transport-security': 'max-age=15552000; includeSubDomains',   // browsers use HTTPS only, 6 months
 };
 
 function json(status, body, extra, rid) {
