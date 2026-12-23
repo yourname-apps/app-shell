@@ -1,7 +1,10 @@
 # CI: runs on every pull request and on every change to main.
-# Two checks; step 7.7 makes both REQUIRED before anything can merge:
+# Five checks, all REQUIRED before anything can merge (the repo ruleset):
 #   secret-scan    : gitleaks scans the whole history for keys and passwords (R2)
-#   database-tests : builds a fresh database from the migrations and runs all pgTAP tests (R1, C1, C3, R5)
+#   database-tests : builds a fresh database from the migrations and runs all pgTAP tests (R1, C1, C3, R5, S1-S3)
+#   worker-tests   : API Worker
+#   tools-tests    : AI tools Worker
+#   admin-tests    : admin kit Worker (Access token check, same-site writes, input checks; S6)
 name: CI
 
 on:
@@ -87,3 +90,15 @@ jobs:
         run: npm ci --ignore-scripts
       - name: Run the AI tools Worker tests (offline - fake GitHub and database, real OAuth library)
         run: npm run test:tools
+
+  admin-tests:
+    name: admin-tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Run the admin kit Worker tests (Node's built-in test runner, nothing to install)
+        run: npm run test:admin

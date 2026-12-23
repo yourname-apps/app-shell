@@ -5,7 +5,9 @@
 // 3) deploys the Workers on their own subdomains, with workers.dev turned OFF:
 //      API Worker      -> api.<your domain>
 //      AI tools Worker -> tools.<your domain>
-// Options: --dry-run (build and check only), --only=api or --only=tools (one Worker), --skip-db (no migrations).
+//      Admin kit       -> admin.<your domain>   (behind a Cloudflare Access self-hosted app)
+// Options: --dry-run (build and check only), --only=api, --only=tools or --only=admin (one Worker),
+//          --skip-db (no migrations).
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { execSync } from 'node:child_process';
 
@@ -14,7 +16,7 @@ const args = process.argv.slice(2);
 const dry = args.includes('--dry-run');
 const skipDb = args.includes('--skip-db');
 const only = (args.find((a) => a.startsWith('--only=')) || '').slice('--only='.length);
-if (only && !['api', 'tools'].includes(only)) { console.error('--only must be api or tools'); process.exit(1); }
+if (only && !['api', 'tools', 'admin'].includes(only)) { console.error('--only must be api, tools or admin'); process.exit(1); }
 
 const fail = (msg) => { console.error(msg); process.exit(1); };
 if (!existsSync(LOCAL)) fail(`Missing ${LOCAL}. Copy shell.local.example.json to ${LOCAL} and fill in your own values.`);
@@ -64,12 +66,14 @@ if (!only || only === 'api') {
       SUPABASE_URL: supabaseUrl };          // where the Data API lives (not a secret; the keys are Worker secrets)
   }));
 }
+// Phase 7: staff sign in through Cloudflare Access. The AI tools use an Access for SaaS (OIDC) app;
+// the admin kit a self-hosted app. Both live in the same Zero Trust team.
+const accessBase = String(local.accessOidcBase ?? '').trim().replace(/\/+$/, '');
+if ((!only || only === 'tools' || only === 'admin')
+    && !/^https:\/\/[a-z0-9-]+\.cloudflareaccess\.com\/cdn-cgi\/access\/sso\/oidc\/[A-Za-z0-9]+$/.test(accessBase)) {
+  fail(`${LOCAL}: set "accessOidcBase" to your Access app's OIDC address (https://<team>.cloudflareaccess.com/cdn-cgi/access/sso/oidc/<client-id>).`);
+}
 if (!only || only === 'tools') {
-  // Phase 7: staff sign in through Cloudflare Access (an Access for SaaS OIDC application).
-  const accessBase = String(local.accessOidcBase ?? '').trim().replace(/\/+$/, '');
-  if (!/^https:\/\/[a-z0-9-]+\.cloudflareaccess\.com\/cdn-cgi\/access\/sso\/oidc\/[A-Za-z0-9]+$/.test(accessBase)) {
-    fail(`${LOCAL}: set "accessOidcBase" to your Access app's OIDC address (https://<team>.cloudflareaccess.com/cdn-cgi/access/sso/oidc/<client-id>).`);
-  }
   let kvId = String(local.toolsKvId || '').trim();
   if (!/^[0-9a-f]{32}$/.test(kvId)) {
     if (!dry) fail(`${LOCAL}: set "toolsKvId" to the id of the AI tools key-value store (step 5 creates it).`);
@@ -82,6 +86,20 @@ if (!only || only === 'tools') {
       ACCESS_OIDC_BASE: accessBase,            // where staff sign in (Cloudflare Access); not a secret
       SUPABASE_URL: supabaseUrl };
     cfg.kv_namespaces = [{ binding: 'OAUTH_KV', id: kvId }];   // sign-in records (hashed and encrypted by the library)
+  }));
+}
+
+if (!only || only === 'admin') {
+  const aud = String(local.adminAccessAud ?? '').trim().toLowerCase();
+  if (!/^[0-9a-f]{64}$/.test(aud)) {
+    fail(`${LOCAL}: set "adminAccessAud" to the AUD tag of the Access app "Admin kit" (64 letters and digits).`);
+  }
+  workers.push(build('workers/admin', `admin.${domain}`, (cfg) => {
+    cfg.vars = { ...(cfg.vars || {}),
+      PUBLIC_URL: `https://admin.${domain}`,           // writes are accepted only from this address
+      ACCESS_TEAM: new URL(accessBase).origin,         // who signs the Access tokens (issuer)
+      ACCESS_AUD: aud,                                 // which Access app the token must be for
+      SUPABASE_URL: supabaseUrl };
   }));
 }
 

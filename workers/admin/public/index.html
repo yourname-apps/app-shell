@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Admin kit</title>
+<link rel="stylesheet" href="/app.css">
+<script src="/app.js" defer></script>
+</head>
+<body>
+<div class="bg" aria-hidden="true"></div><div class="grid" aria-hidden="true"></div>
+<header class="bar">
+  <span class="logo">◆ ADMIN KIT</span>
+  <nav class="tabs" role="tablist">
+    <span class="pill" id="pill" aria-hidden="true"></span>
+    <button class="tab on" role="tab" aria-selected="true" data-t="people" data-i="people">People</button>
+    <button class="tab" role="tab" aria-selected="false" data-t="roles" data-i="roles">Roles</button>
+    <button class="tab" role="tab" aria-selected="false" data-t="activity" data-i="activity">AI activity</button>
+  </nav>
+  <span class="sp"></span>
+  <span class="me"><span class="dot" aria-hidden="true"></span><span id="me">…</span></span>
+  <span class="lang" role="group" aria-label="Language"><button data-l="en" class="on">EN</button><button data-l="es">ES</button></span>
+  <a class="out" href="/cdn-cgi/access/logout" data-i="signout">Sign out</a>
+</header>
+<main>
+  <div class="err" id="err" role="alert" hidden></div>
+
+  <section id="people">
+    <div class="note"><span aria-hidden="true">⚡</span> <span data-i="remind">Adding or removing someone? Also update the Access group (staff or staff-admins) in Cloudflare Zero Trust.</span></div>
+    <form class="row" id="addForm" autocomplete="off" novalidate>
+      <label class="sr" for="addName" data-i="name">Name</label>
+      <input class="s" id="addName" maxlength="100" data-ph="name">
+      <label class="sr" for="addEmail" data-i="email">Email</label>
+      <input class="s" id="addEmail" type="email" maxlength="254" data-ph="email">
+      <button class="btn" type="submit" data-i="add">+ Add person</button>
+    </form>
+    <div class="ferr" id="addErr" aria-live="polite"></div>
+    <input class="s search" id="search" data-ph="search" aria-label="Search">
+    <div id="staffList"></div>
+  </section>
+
+  <section id="roles" hidden>
+    <div class="rl" id="roleList"></div>
+    <form class="row" id="roleForm" autocomplete="off" novalidate hidden>
+      <input class="s" id="roleId" maxlength="40" data-ph="roleid" aria-label="Role id">
+      <input class="s" id="roleEn" maxlength="60" data-ph="labelen" aria-label="English name">
+      <input class="s" id="roleEs" maxlength="60" data-ph="labeles" aria-label="Spanish name">
+      <button class="btn" type="submit" data-i="save">Save</button>
+    </form>
+    <div class="ferr" id="roleErr" aria-live="polite"></div>
+    <div class="lbl" id="roleNote"></div>
+    <div class="panel" id="grantPanel">
+      <table><thead><tr><th data-i="table">Table</th><th class="c" data-i="read">Read</th><th class="c" data-i="addc">Add</th><th class="c" data-i="edit">Edit</th><th class="c" data-i="del">Delete</th></tr></thead>
+      <tbody id="grantRows"></tbody></table>
+    </div>
+    <div class="lbl" data-i="hint">Changes save instantly. A faded switch means the AI may never delete rows in that table.</div>
+    <button class="danger" id="roleDelete" type="button" hidden></button>
+  </section>
+
+  <section id="activity" hidden>
+    <div class="row"><button class="btn ghost" id="refresh" type="button" data-i="refresh">Refresh</button></div>
+    <div class="panel"><table><thead><tr><th data-i="when">When</th><th data-i="who">Who</th><th data-i="what">What</th><th data-i="res">Result</th></tr></thead>
+    <tbody id="actRows"></tbody></table></div>
+  </section>
+</main>
+<div class="toast" id="toast" aria-live="polite" aria-atomic="true"></div>
+</body>
+</html>
