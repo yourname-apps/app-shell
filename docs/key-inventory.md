@@ -13,10 +13,12 @@ Naming in the password manager: `<project> · <what>` (for example `<project> ·
 | `backup_reader` password | Password manager; GitHub secret `BACKUP_DATABASE_PASSWORD` | Read all data, nothing else | Nightly backup, weekly check | Yearly; letters and numbers only |
 | Service account `api-worker` (role app_public) | Password manager; Worker secrets of the API Worker | Call the public form functions only | API Worker | Yearly |
 | Service accounts `ai-reader` / `ai-writer` (app_read / app_write) | Password manager; Worker secrets of the AI tools Worker | Read views / audited writes to listed tables | AI tools Worker | Yearly |
-| Supabase publishable key | Worker secrets | Nothing on its own (RLS and roles decide) | Both Workers | When Supabase rotates keys |
+| Service account `admin-kit` (role app_admin) | Password manager; Worker secrets `ADMIN_EMAIL`, `ADMIN_PASSWORD` of the admin kit Worker | Run the `api.admin_*` functions only (each checks the person is an active owner or admin) | Admin kit Worker | Yearly |
+| Supabase publishable key | Worker secrets | Nothing on its own (RLS and roles decide) | All three Workers | When Supabase rotates keys |
 | Supabase JWT signing key (ECC) | Supabase (never exported) | Signs every login token | Supabase Auth | Only after an incident (rotate in Supabase) |
 | Access for SaaS client secret (AI tools app) | Password manager; Worker secret `ACCESS_CLIENT_SECRET` of the AI tools Worker | Lets the AI tools read who signed in through Access | AI tools Worker | Yearly |
 | GitHub and Google OAuth clients for Cloudflare Access (login methods) | Password manager; Cloudflare Zero Trust → Identity providers | Let Access sign people in with GitHub or Google | Cloudflare Access | Yearly |
+| Admin kit Access AUD tag | `shell.local.json` (git-ignored), deployed as the var `ACCESS_AUD` | Not secret: names which Access app the admin kit trusts | Admin kit Worker | Only if the Access app is recreated |
 | AI tools Worker secrets (all) | Cloudflare (`npx wrangler secret list --name <worker>`) | See the rows above | AI tools Worker | With the key each one holds |
 | Turnstile secret | Cloudflare Turnstile; Worker secret `TURNSTILE_SECRET` | Verify form challenges | API Worker | Yearly |
 | R2 token (bucket-scoped, Object Read & Write) | Password manager; GitHub secrets `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | Add and read files in the backup bucket; can't delete or overwrite (bucket lock) | Nightly backup, weekly check | Yearly |

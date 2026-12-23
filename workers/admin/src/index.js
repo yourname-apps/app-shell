@@ -1,0 +1,160 @@
+// Admin kit (generic app shell, Phase 7 step 4, checklist rows S1, S3, S6).
+// One Worker on admin.<your domain>, behind Cloudflare Access (owner and admin, GitHub or Google).
+// It serves a small page (People, Roles, AI activity; English or Spanish) and a tiny JSON API.
+//
+// Every request, in this order:
+//   1. Access token check (src/access.js). No valid token = 401, and no file is served at all.
+//   2. Rate limit per person (ADMIN_LIMITER).
+//   3. API writes only from this site's own page: POST, JSON, same Origin (stops cross-site forms).
+//   4. The database function, with the admin kit's own one-role token (app_admin) and the
+//      person's email as p_actor. The DATABASE decides: owner/admin only, nobody changes
+//      themselves, only an owner manages owners and admins, the last owner is protected.
+// Strict headers on everything: no scripts but our own file, no framing, no caching.
+// Worker logs carry only a request id, the path, the status and a short reason: never an email or data.
+// Settings (never in the code):
+//   PUBLIC_URL, ACCESS_TEAM, ACCESS_AUD, SUPABASE_URL (vars, from shell.local.json via scripts/deploy.mjs)
+//   SUPABASE_PUBLISHABLE_KEY, ADMIN_EMAIL, ADMIN_PASSWORD (Worker secrets)
+//   ASSETS (the page's files), ADMIN_LIMITER (rate-limit binding)
+
+import { accessUser } from './access.js';
+import { adminCall } from './db.js';
+
+const COMMON = {
+  'cache-control': 'no-store',
+  'x-content-type-options': 'nosniff',
+  'referrer-policy': 'no-referrer',
+  'x-frame-options': 'DENY',
+  'permissions-policy': 'camera=(), microphone=(), geolocation=(), payment=(), usb=()',
+  'cross-origin-opener-policy': 'same-origin',
+  'cross-origin-resource-policy': 'same-origin',
+  'strict-transport-security': 'max-age=15552000; includeSubDomains',   // HTTPS only, 6 months
+};
+// The page may run only our own script and style files, talk only to this site, and never
+// build HTML from text (Trusted Types): data is always shown as plain text.
+export const PAGE_CSP = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; "
+  + "connect-src 'self'; form-action 'none'; frame-ancestors 'none'; base-uri 'none'; "
+  + "require-trusted-types-for 'script'; trusted-types 'none'";
+const API_CSP = "default-src 'none'; frame-ancestors 'none'";
+
+const json = (status, body, rid) => new Response(JSON.stringify(body), {
+  status, headers: { ...COMMON, 'content-security-policy': API_CSP, 'content-type': 'application/json', 'x-request-id': rid },
+});
+
+// ---------------------------------------------------------------- input checks
+// The database checks everything again; these stop junk early and keep requests small.
+const isEmail = (v) => typeof v === 'string' && v.length <= 254 && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v.trim());
+const isName = (v) => typeof v === 'string' && v.trim().length >= 1 && v.trim().length <= 100;
+const isLabel = (v) => typeof v === 'string' && v.trim().length >= 1 && v.trim().length <= 60;
+const isRole = (v) => typeof v === 'string' && /^[a-z][a-z0-9_]{1,39}$/.test(v);
+const isTable = (v) => typeof v === 'string' && /^[a-z][a-z0-9_]{0,62}$/.test(v);
+const isId = (v) => typeof v === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(v);
+const isBool = (v) => typeof v === 'boolean';
+
+// Each write: the fields it needs, and the database function it calls.
+export const ACTIONS = {
+  '/api/staff/add': {
+    check: (b) => isEmail(b.email) && isName(b.name),
+    fn: 'admin_staff_add', params: (b) => ({ p_email: b.email.trim().toLowerCase(), p_name: b.name.trim() }),
+  },
+  '/api/staff/update': {
+    check: (b) => isId(b.staff) && (b.name === undefined || isName(b.name)) && (b.active === undefined || isBool(b.active))
+      && (b.name !== undefined || b.active !== undefined),
+    fn: 'admin_staff_update',
+    params: (b) => ({ p_staff: b.staff, p_name: b.name === undefined ? null : b.name.trim(), p_active: b.active === undefined ? null : b.active }),
+  },
+  '/api/staff/role': {
+    check: (b) => isId(b.staff) && isRole(b.role) && isBool(b.on),
+    fn: 'admin_staff_role', params: (b) => ({ p_staff: b.staff, p_role: b.role, p_on: b.on }),
+  },
+  '/api/role/save': {
+    check: (b) => isRole(b.role) && isLabel(b.label_en) && isLabel(b.label_es),
+    fn: 'admin_role_save', params: (b) => ({ p_role: b.role, p_label_en: b.label_en.trim(), p_label_es: b.label_es.trim() }),
+  },
+  '/api/role/delete': {
+    check: (b) => isRole(b.role),
+    fn: 'admin_role_delete', params: (b) => ({ p_role: b.role }),
+  },
+  '/api/grant': {
+    check: (b) => isRole(b.role) && isTable(b.table) && [b.read, b.add, b.edit, b.delete].every(isBool),
+    fn: 'admin_grant',
+    params: (b) => ({ p_role: b.role, p_table: b.table, p_read: b.read, p_add: b.add, p_edit: b.edit, p_delete: b.delete }),
+  },
+};
+
+/** A write must come from our own page: same Origin, a same-origin fetch, JSON. */
+export function sameSite(request, env) {
+  const own = new URL(String(env.PUBLIC_URL)).origin;
+  if (request.headers.get('origin') !== own) return false;
+  const site = request.headers.get('sec-fetch-site');
+  if (site && site !== 'same-origin') return false;
+  return (request.headers.get('content-type') || '').split(';')[0].trim() === 'application/json';
+}
+
+async function api(request, env, email, path, rid, log) {
+  const reply = (status, body, reason) => { log(status, reason); return json(status, body, rid); };
+  const fromDb = (res, reason) => res.ok
+    ? reply(200, res.data ?? { ok: true }, reason)
+    : reply(res.status, { error: res.message }, `${reason}_refused`);
+
+  if (request.method === 'GET') {
+    if (path === '/api/overview') return fromDb(await adminCall(env, 'admin_overview', { p_actor: email }), 'overview');
+    if (path === '/api/activity') {
+      const n = Number(new URL(request.url).searchParams.get('limit') || 50);
+      const limit = Number.isInteger(n) ? Math.min(Math.max(n, 1), 200) : 50;
+      return fromDb(await adminCall(env, 'admin_activity', { p_actor: email, p_limit: limit }), 'activity');
+    }
+    return reply(404, { error: 'not found' }, 'not_found');
+  }
+  if (request.method !== 'POST') return reply(405, { error: 'method not allowed' }, 'method');
+  const action = ACTIONS[path];
+  if (!action) return reply(404, { error: 'not found' }, 'not_found');
+  if (!sameSite(request, env)) return reply(403, { error: 'refused: not from this page' }, 'cross_site');
+  const text = await request.text();
+  if (text.length > 4096) return reply(413, { error: 'too large' }, 'too_large');
+  let body;
+  try { body = JSON.parse(text); } catch { return reply(400, { error: 'not valid JSON' }, 'bad_json'); }
+  if (!body || typeof body !== 'object' || Array.isArray(body) || !action.check(body)) {
+    return reply(400, { error: 'a value is missing or not in the allowed format' }, 'bad_input');
+  }
+  return fromDb(await adminCall(env, action.fn, { p_actor: email, ...action.params(body) }), action.fn);
+}
+
+export default {
+  async fetch(request, env, ctx) {
+    const rid = crypto.randomUUID();
+    const path = new URL(request.url).pathname;
+    const log = (status, reason) => console.log(JSON.stringify({ rid, path, status, reason }));
+    try {
+      // 1. Only people Access signed in for THIS app. Nothing else is looked at before this.
+      let email;
+      try { email = await accessUser(env, request); } catch (e) {
+        log(401, e.message === 'access_keys_unavailable' ? 'access_keys_unavailable' : 'not_signed_in');
+        return json(401, { error: 'sign in through Cloudflare Access' }, rid);
+      }
+      // 2. Rate limit per person (the counter stays inside Cloudflare; nothing is logged).
+      const { success } = await env.ADMIN_LIMITER.limit({ key: email });
+      if (!success) {
+        log(429, 'rate_limit');
+        const r = json(429, { error: 'too many requests, wait a minute' }, rid);
+        r.headers.set('retry-after', '60');
+        return r;
+      }
+      // 3. The API, or the page's own files.
+      if (path === '/api' || path.startsWith('/api/')) return await api(request, env, email, path, rid, log);
+      if (request.method !== 'GET' && request.method !== 'HEAD') {
+        log(405, 'method');
+        return json(405, { error: 'method not allowed' }, rid);
+      }
+      const file = await env.ASSETS.fetch(request);
+      const res = new Response(file.body, file);
+      for (const [k, v] of Object.entries(COMMON)) res.headers.set(k, v);
+      res.headers.set('content-security-policy', PAGE_CSP);
+      res.headers.set('x-request-id', rid);
+      log(res.status, 'page');
+      return res;
+    } catch {
+      log(500, 'internal');
+      return json(500, { error: 'something went wrong, try again in a minute' }, rid);
+    }
+  },
+};

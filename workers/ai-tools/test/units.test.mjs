@@ -120,6 +120,15 @@ test('tools: a write tool is refused on the read-only address before anything is
   assert.equal(calls.length, 0);
 });
 
+test('tools: describe on the read-only address shows no write rights (the full address keeps them)', async () => {
+  const row = { table: 'sample_items', description: 'd', columns: [], writable_columns: ['title'], can_add: true, can_edit: true, can_delete: true };
+  fakeFetch(() => Response.json([row]));
+  const read = JSON.parse((await callTool(env, { name: 'describe', args: {}, staff: 's@x.co', actor: '42', allowed: READ_TOOLS })).content[0].text);
+  assert.deepEqual(read, [{ ...row, writable_columns: [], can_add: false, can_edit: false, can_delete: false }]);
+  const full = JSON.parse((await callTool(env, { name: 'describe', args: {}, staff: 's@x.co', actor: '42', allowed: ALL_TOOLS })).content[0].text);
+  assert.deepEqual(full, [row]);
+});
+
 test('tools: if the call log fails, the tool answer still arrives', async () => {
   calls = [];
   globalThis.fetch = async (url, init) => {

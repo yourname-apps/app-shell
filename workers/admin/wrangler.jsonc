@@ -1,0 +1,17 @@
+// Admin kit Worker settings, read by scripts/deploy.mjs (which adds your domain, the Access
+// team address and AUD tag, and the Supabase address from the git-ignored shell.local.json).
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "admin-worker",               // generic name, per the shell naming rule
+  "main": "src/index.js",
+  "compatibility_date": "2026-12-01",   // pins how the Cloudflare runtime behaves for this Worker
+  "workers_dev": false,                 // never on workers.dev: it would skip Access and the firewall
+  "preview_urls": false,                // no extra preview address per version
+  // The page's own files (HTML, CSS, script). run_worker_first: the Worker checks the Access
+  // sign-in BEFORE any file is served, so nothing at all is sent to someone who isn't signed in.
+  "assets": { "directory": "./public", "binding": "ASSETS", "run_worker_first": true },
+  // Per-person limit: 120 requests per 60 seconds in each Cloudflare location.
+  "ratelimits": [
+    { "name": "ADMIN_LIMITER", "namespace_id": "1003", "simple": { "limit": 120, "period": 60 } }
+  ]
+}

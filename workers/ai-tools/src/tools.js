@@ -167,6 +167,13 @@ export async function whoami(env, email) {
   return j && typeof j.staff_id === 'string' ? j.staff_id : null;
 }
 
+// On the read-only address (/mcp-read) describe must not say "you may add/edit/delete": the
+// person's role may allow it, but this address never does. Shows only what works HERE.
+export function forAddress(tables, allowed) {
+  if (!Array.isArray(tables) || allowed.some((n) => !READ_TOOLS.includes(n))) return tables;
+  return tables.map((t) => ({ ...t, writable_columns: [], can_add: false, can_edit: false, can_delete: false }));
+}
+
 const text = (value, isError = false) => ({
   content: [{ type: 'text', text: typeof value === 'string' ? value : JSON.stringify(value, null, 2) }],
   ...(isError ? { isError: true } : {}),
@@ -189,7 +196,7 @@ export async function callTool(env, { name, args, staff, actor, allowed, waitUnt
     const body = await r.json().catch(() => null);
     if (r.ok) {
       ok = true;
-      result = text(body);
+      result = text(name === 'describe' ? forAddress(body, allowed) : body);
     } else {
       // Messages come from our own database functions (for example: unknown table, column may not be written).
       const message = body && typeof body.message === 'string' ? body.message : `request failed (${r.status})`;
