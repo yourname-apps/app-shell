@@ -11,7 +11,7 @@ export const PAGE_HEADERS = {
   'cross-origin-resource-policy': 'same-origin',
   'strict-transport-security': 'max-age=15552000; includeSubDomains',   // HTTPS only, 6 months
   // No scripts at all; only this one inline style (allowed by its exact hash; a test recomputes it); the form may post only back to this server.
-  'content-security-policy': "default-src 'none'; style-src 'sha256-U0oNy4ALP3Fh/g3o1cx7Hjb/fVOaBEBy9uq9xkubwk4='; form-action 'self' https://github.com https://claude.ai https://claude.com; frame-ancestors 'none'; base-uri 'none'",
+  'content-security-policy': "default-src 'none'; style-src 'sha256-U0oNy4ALP3Fh/g3o1cx7Hjb/fVOaBEBy9uq9xkubwk4='; form-action 'self' https://*.cloudflareaccess.com https://claude.ai https://claude.com; frame-ancestors 'none'; base-uri 'none'",
 };
 
 export const escape = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -33,10 +33,10 @@ export function consentPage(details, handle, access) {
 <div class="box">Access will be sent to <strong>${escape(details.redirectHost)}</strong>.
 ${details.clientDomain ? `Published by <strong>${escape(details.clientDomain)}</strong>.` : 'This app registered itself; its name is not verified.'}</div>
 ${details.redirectIsLoopback ? '<p class="warn"><strong>This sends access to an app on your computer.</strong> Continue only if you just started it.</p>' : ''}
-<p>Next you sign in with GitHub. Only the one allowed GitHub account gets in.</p>
+<p>Next you sign in with Cloudflare Access (GitHub, Google or an email code). Only active staff get in, and you see only what your role allows.</p>
 <form method="post">
 <input type="hidden" name="handle" value="${escape(handle)}">
-<button class="ok" name="decision" value="approve">Allow and sign in with GitHub</button>
+<button class="ok" name="decision" value="approve">Allow and sign in</button>
 <button name="decision" value="deny">Deny</button>
 </form></html>`;
 }

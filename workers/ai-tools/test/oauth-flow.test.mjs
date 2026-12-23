@@ -1,6 +1,6 @@
 // The whole sign-in and tool flow, offline, with the real OAuth library:
-// Claude registers -> consent page -> GitHub (faked) -> token -> MCP calls.
-// GitHub and Supabase are fake; the key-value store is in memory.
+// Claude registers -> consent page -> Cloudflare Access (faked, with real signed ID tokens) -> token -> MCP calls.
+// Access and Supabase are fake; the key-value store is in memory.
 // Run: npm run test:tools   (needs `npm ci` first, for the OAuth library)
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -10,22 +10,42 @@ const { default: worker, registrationPolicy } = await import('../src/index.js');
 
 const BASE = 'https://tools.example.com';
 const CLAUDE_CB = 'https://claude.ai/api/mcp/auth_callback';
-const OWNER = '4242';
-let githubUser = OWNER;
+const ACCESS = 'https://team.cloudflareaccess.com/cdn-cgi/access/sso/oidc/abc123';
+const OWNER = 'owner@example.com';
+const STAFF = { 'owner@example.com': '11111111-1111-1111-1111-111111111111' };   // active staff (fake database)
+let signingInAs = OWNER;
+let lastNonce = null;
 const rpc = [];
+
+// Fake Access: a real RSA key signs real ID tokens, so the Worker's checks run for real.
+const kp = await crypto.subtle.generateKey({ name: 'RSASSA-PKCS1-v1_5', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' }, true, ['sign', 'verify']);
+const pub = { ...(await crypto.subtle.exportKey('jwk', kp.publicKey)), kid: 'k1' };
+const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
+async function idToken(email) {
+  const now = Math.floor(Date.now() / 1000);
+  const body = `${b64({ alg: 'RS256', kid: 'k1' })}.${b64({ iss: ACCESS, aud: 'abc123', exp: now + 300, iat: now, nonce: lastNonce, email })}`;
+  const sig = await crypto.subtle.sign('RSASSA-PKCS1-v1_5', kp.privateKey, new TextEncoder().encode(body));
+  return `${body}.${Buffer.from(sig).toString('base64url')}`;
+}
 
 globalThis.fetch = async (input, init = {}) => {
   const url = typeof input === 'string' ? input : input.url;
-  if (url === 'https://github.com/login/oauth/access_token') {
-    const b = JSON.parse(init.body);
-    assert.ok(b.code_verifier, 'GitHub code exchange uses PKCE');
-    return Response.json({ access_token: 'gho_fake' });
+  if (url === `${ACCESS}/token`) {
+    const b = new URLSearchParams(init.body);
+    assert.ok(b.get('code_verifier'), 'the Access code exchange uses PKCE');
+    assert.equal(b.get('client_secret'), 'access-secret');
+    return Response.json({ id_token: await idToken(signingInAs) });
   }
-  if (url === 'https://api.github.com/user') return Response.json({ id: Number(githubUser) });
+  if (url === `${ACCESS}/jwks`) return Response.json({ keys: [pub] });
   if (url.includes('/auth/v1/token')) return Response.json({ access_token: `sb:${JSON.parse(init.body).email}`, expires_in: 3600 });
   if (url.includes('/rest/v1/rpc/')) {
-    rpc.push({ fn: url.split('/rpc/')[1], auth: init.headers.authorization });
+    const body = JSON.parse(init.body);
+    rpc.push({ fn: url.split('/rpc/')[1], auth: init.headers.authorization, body });
     if (url.endsWith('/ai_log')) return new Response(null, { status: 204 });
+    if (url.endsWith('/ai_whoami')) {
+      const id = STAFF[body.p_staff];
+      return id ? Response.json({ staff_id: id }) : Response.json({ code: '42501', message: 'not an active staff member' }, { status: 403 });
+    }
     return Response.json([{ id: 1, title: 'first' }]);
   }
   throw new Error(`unexpected fetch: ${url}`);
@@ -33,8 +53,8 @@ globalThis.fetch = async (input, init = {}) => {
 
 let limiterOk = true;
 const env = {
-  PUBLIC_URL: BASE, ALLOWED_GITHUB_ID: OWNER, SUPABASE_URL: 'https://ref.supabase.co',
-  GITHUB_CLIENT_ID: 'gh-client', GITHUB_CLIENT_SECRET: 'gh-secret', SUPABASE_PUBLISHABLE_KEY: 'pk',
+  PUBLIC_URL: BASE, ACCESS_OIDC_BASE: ACCESS, SUPABASE_URL: 'https://ref.supabase.co',
+  ACCESS_CLIENT_SECRET: 'access-secret', SUPABASE_PUBLISHABLE_KEY: 'pk',
   READER_EMAIL: 'reader@example.com', READER_PASSWORD: 'r', WRITER_EMAIL: 'writer@example.com', WRITER_PASSWORD: 'w',
   OAUTH_KV: new FakeKV(), TOOLS_LIMITER: { limit: async () => ({ success: limiterOk }) },
 };
@@ -57,7 +77,7 @@ async function register(redirectUris) {
 }
 
 async function signIn(resource, asUser) {
-  githubUser = asUser;
+  signingInAs = asUser;
   const verifier = 'v'.repeat(50);
   const challenge = Buffer.from(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier))).toString('base64url');
   const q = new URLSearchParams({ response_type: 'code', client_id: clientId, redirect_uri: CLAUDE_CB, state: 's1', code_challenge: challenge, code_challenge_method: 'S256', resource });
@@ -68,9 +88,10 @@ async function signIn(resource, asUser) {
   const handle = html.match(/name="handle" value="([^"]+)"/)[1];
   r = await call('/authorize', { method: 'POST', headers: { cookie: cookies(r), 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ handle, decision: 'approve' }) });
   assert.equal(r.status, 302);
-  const gh = new URL(r.headers.get('location'));
-  assert.equal(gh.origin + gh.pathname, 'https://github.com/login/oauth/authorize');
-  r = await call(`/callback?${new URLSearchParams({ code: 'c', state: gh.searchParams.get('state') })}`, { headers: { cookie: cookies(r) } });
+  const up = new URL(r.headers.get('location'));
+  assert.equal(up.origin + up.pathname, `${ACCESS}/authorization`);
+  lastNonce = up.searchParams.get('nonce');
+  r = await call(`/callback?${new URLSearchParams({ code: 'c', state: up.searchParams.get('state') })}`, { headers: { cookie: cookies(r) } });
   assert.equal(r.status, 302);
   const back = new URL(r.headers.get('location'));
   if (back.searchParams.get('error')) return { error: back.searchParams.get('error') };
@@ -127,12 +148,20 @@ test('a token for /mcp-read lists only describe and query, and does not open /mc
   assert.equal((await mcp('/mcp', t.access_token, { jsonrpc: '2.0', id: 3, method: 'tools/list' })).status, 401);
 });
 
-test('another GitHub account is refused at sign-in (access_denied) and the refusal is logged', async () => {
+test('someone who is not active staff is refused at sign-in (access_denied); the refusal is logged without their email', async () => {
   const before = rpc.length;
-  const r = await signIn(`${BASE}/mcp`, '999');
+  const r = await signIn(`${BASE}/mcp`, 'stranger@example.com');
   assert.deepEqual(r, { error: 'access_denied' });
   await Promise.all(pending);
-  assert.equal(rpc.slice(before).filter((x) => x.fn === 'ai_log').length, 1);
+  const logs = rpc.slice(before).filter((x) => x.fn === 'ai_log');
+  assert.equal(logs.length, 1);
+  assert.equal(logs[0].body.p_actor, 'unknown');
+  assert.doesNotMatch(JSON.stringify(logs[0].body), /stranger/);
+});
+
+test('emails are matched in lower case: Access may send them in any case', async () => {
+  const t = await signIn(`${BASE}/mcp`, 'Owner@Example.COM');
+  assert.ok(t.access_token);
 });
 
 test('over the rate limit: 429, and the database is not called', async () => {
@@ -145,12 +174,16 @@ test('over the rate limit: 429, and the database is not called', async () => {
   assert.equal(rpc.length, before);
 });
 
-test('if the allowed account changes, old tokens stop working (403)', async () => {
+test('every tool call names the staff member for the database, and the log holds only their staff id', async () => {
   const t = await signIn(`${BASE}/mcp`, OWNER);
-  env.ALLOWED_GITHUB_ID = '5555';
-  const r = await mcp('/mcp', t.access_token, { jsonrpc: '2.0', id: 1, method: 'tools/list' });
-  env.ALLOWED_GITHUB_ID = OWNER;
-  assert.equal(r.status, 403);
+  const before = rpc.length;
+  await (await mcp('/mcp', t.access_token, { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'describe', arguments: {} } })).json();
+  await Promise.all(pending);
+  const [toolCall, logCall] = rpc.slice(before);
+  assert.equal(toolCall.fn, 'ai_describe');
+  assert.equal(toolCall.body.p_staff, OWNER);
+  assert.equal(logCall.body.p_actor, STAFF[OWNER]);
+  assert.doesNotMatch(JSON.stringify(logCall.body), /owner@example/);
 });
 
 test('a used or foreign consent form is refused with a page, not a redirect', async () => {

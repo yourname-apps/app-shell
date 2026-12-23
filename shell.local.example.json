@@ -2,6 +2,6 @@
   "domain": "example.com",
   "allowedOrigins": ["https://example.com"],
   "supabaseUrl": "https://YOUR-PROJECT-REF.supabase.co",
-  "githubUserId": "YOUR-NUMERIC-GITHUB-ID",
+  "accessOidcBase": "https://YOUR-TEAM.cloudflareaccess.com/cdn-cgi/access/sso/oidc/YOUR-CLIENT-ID",
   "toolsKvId": "SET-IN-STEP-5"
 }
