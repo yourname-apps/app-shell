@@ -1,15 +1,17 @@
-// AI tools server (generic app shell, Phase 4, checklist row C3).
+// AI tools server (generic app shell, Phase 4 + Phase 7, checklist rows C3, S1-S3).
 // One Worker on tools.<your domain> that is both:
 //   - the OAuth authorization server Claude signs in through (Cloudflare's Workers OAuth Provider), and
 //   - two MCP addresses:  /mcp       all six tools (describe, query, add, edit, delete, undo)
 //                         /mcp-read  read tools only (describe, query), for scheduled tasks
-// Sign-in: Claude registers itself (only Claude's callback addresses are accepted), you approve on
-// the consent page, then you sign in with GitHub. Only ONE GitHub account (ALLOWED_GITHUB_ID) gets a token.
+// Sign-in: Claude registers itself (only Claude's callback addresses are accepted), the person approves
+// on the consent page, then signs in through Cloudflare Access (GitHub, Google or an email code; owner
+// and admin must use GitHub or Google). Only active staff get a token, and the database checks their
+// roles on every tool call (a deactivated person is refused at once).
 // A token for /mcp-read can't be used on /mcp: each address is its own OAuth resource.
 // Each tool call: rate limit per person -> the tool's database function (with a one-role token) -> call log.
 // Settings (never in the code):
-//   PUBLIC_URL, ALLOWED_GITHUB_ID, SUPABASE_URL (vars, from shell.local.json via scripts/deploy.mjs)
-//   GITHUB_CLIENT_ID, GITHUB_CLIENT_SECRET, SUPABASE_PUBLISHABLE_KEY,
+//   PUBLIC_URL, ACCESS_OIDC_BASE, SUPABASE_URL (vars, from shell.local.json via scripts/deploy.mjs)
+//   ACCESS_CLIENT_SECRET, SUPABASE_PUBLISHABLE_KEY,
 //   READER_EMAIL, READER_PASSWORD, WRITER_EMAIL, WRITER_PASSWORD (Worker secrets)
 //   OAUTH_KV (key-value store for sign-in records), TOOLS_LIMITER (rate-limit binding)
 // Worker logs carry only a request id, the path, the status and a short reason: never data.
@@ -18,8 +20,8 @@ import {
   OAuthAuthorizationServer, OAuthResourceServer, AuthorizationError, CimdFetchError, authorizationErrorRedirect,
 } from '@cloudflare/workers-oauth-provider';
 import { handleMcp } from './mcp.js';
-import { TOOLS, READ_TOOLS, ALL_TOOLS, callTool, logCall } from './tools.js';
-import { newVerifier, challengeFor, githubAuthorizeUrl, githubUserId, isAllowedUser } from './github.js';
+import { TOOLS, READ_TOOLS, ALL_TOOLS, callTool, logCall, whoami } from './tools.js';
+import { newVerifier, challengeFor, accessAuthorizeUrl, accessEmail } from './access.js';
 import { PAGE_HEADERS, consentPage, messagePage } from './pages.js';
 
 export const CLAUDE_CALLBACKS = [
@@ -75,13 +77,14 @@ function servers(env) {
 // ---------------------------------------------------------------- the MCP addresses
 async function toolsHandler(request, env, ctx, access) {
   const rid = crypto.randomUUID();
-  const actor = String(ctx.props && ctx.props.githubId || '');
+  const staff = String(ctx.props && ctx.props.email || '');      // who signed in (Access-verified email)
+  const actor = String(ctx.props && ctx.props.staffId || '');    // their staff id: logs carry this, not the email
   const headers = { ...API_HEADERS, 'x-request-id': rid };
   const log = (status, reason) => console.log(JSON.stringify({ rid, path: new URL(request.url).pathname, status, reason }));
 
-  // Second check, after the sign-in check: the token must still belong to the one allowed account.
-  if (!isAllowedUser(env, actor)) {
-    log(403, 'not_allowed_user');
+  // A token from before Phase 7 (GitHub sign-in) has no staff identity: refused, sign in again.
+  if (!staff || !/^[0-9a-f-]{36}$/.test(actor)) {
+    log(403, 'no_staff_identity');
     return new Response(JSON.stringify({ error: 'forbidden' }), { status: 403, headers: { ...headers, 'content-type': 'application/json' } });
   }
   const { success } = await env.TOOLS_LIMITER.limit({ key: actor });
@@ -96,13 +99,13 @@ async function toolsHandler(request, env, ctx, access) {
     instructions: 'Call describe first to see which tables and columns you may use. '
       + 'Writes (add, edit, delete) return an undo_id; undo reverses one of them.',
     tools: allowed.map((n) => TOOLS[n].def),
-    callTool: (name, args) => callTool(env, { name, args, actor, allowed, waitUntil: (p) => ctx.waitUntil(p) }),
+    callTool: (name, args) => callTool(env, { name, args, staff, actor, allowed, waitUntil: (p) => ctx.waitUntil(p) }),
   }, headers);
   log(res.status, 'mcp');
   return res;
 }
 
-// ---------------------------------------------------------------- /authorize: consent, then GitHub
+// ---------------------------------------------------------------- /authorize: consent, then Access
 async function authorize(request, env, s) {
   const oauth = s.as.getOAuthApi(env);
   if (request.method === 'GET') {
@@ -124,14 +127,15 @@ async function authorize(request, env, s) {
     }
     const approved = await oauth.approveConsent(request, handle);
     const verifier = newVerifier();
-    const { state, headers } = await oauth.beginUpstream(approved.request, { data: { verifier }, headers: approved.headers });
-    headers.set('location', githubAuthorizeUrl(env, { state, challenge: await challengeFor(verifier), callbackUrl: `${s.base}/callback` }));
+    const nonce = newVerifier();
+    const { state, headers } = await oauth.beginUpstream(approved.request, { data: { verifier, nonce }, headers: approved.headers });
+    headers.set('location', accessAuthorizeUrl(env, { state, nonce, challenge: await challengeFor(verifier), callbackUrl: `${s.base}/callback` }));
     return new Response(null, { status: 302, headers });
   }
   return new Response(null, { status: 405, headers: { ...API_HEADERS, allow: 'GET, POST' } });
 }
 
-// ---------------------------------------------------------------- /callback: back from GitHub
+// ---------------------------------------------------------------- /callback: back from Access
 async function callback(request, env, ctx, s) {
   const oauth = s.as.getOAuthApi(env);
   const { request: original, data, headers } = await oauth.finishUpstream(request);
@@ -142,19 +146,21 @@ async function callback(request, env, ctx, s) {
   };
   if (params.get('error') || !params.get('code')) return deny();
 
-  const githubId = await githubUserId(env, { code: params.get('code'), verifier: data.verifier, callbackUrl: `${s.base}/callback` });
-  if (!isAllowedUser(env, githubId)) {
-    // Someone else signed in with GitHub: refused, and written to the call log.
-    ctx.waitUntil(logCall(env, 'read', { actor: githubId, tool: 'refused', input: { step: 'sign-in' }, result: { reason: 'not the allowed GitHub account' }, ok: false }));
-    console.log(JSON.stringify({ path: '/callback', status: 302, reason: 'not_allowed_user' }));
+  const email = await accessEmail(env, { code: params.get('code'), verifier: data.verifier, nonce: data.nonce, callbackUrl: `${s.base}/callback` });
+  const staffId = await whoami(env, email);   // null: not active staff
+  if (!staffId) {
+    // Signed in at Access but not active staff in the database: refused, and written to the call log
+    // (without the email: the log never holds personal data).
+    ctx.waitUntil(logCall(env, 'read', { actor: 'unknown', tool: 'refused', input: { step: 'sign-in' }, result: { reason: 'not active staff' }, ok: false }));
+    console.log(JSON.stringify({ path: '/callback', status: 302, reason: 'not_staff' }));
     return deny();
   }
   const { redirectTo } = await oauth.completeAuthorization({
     request: original,
-    userId: githubId,
+    userId: staffId,
     metadata: {},
     scope: original.scope,
-    props: { githubId },       // the only thing the tools need: who is calling
+    props: { email, staffId },   // who is calling: the email goes to the database, the id to the logs
   });
   headers.set('location', redirectTo);
   return new Response(null, { status: 302, headers });

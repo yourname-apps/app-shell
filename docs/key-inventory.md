@@ -15,7 +15,8 @@ Naming in the password manager: `<project> · <what>` (for example `<project> ·
 | Service accounts `ai-reader` / `ai-writer` (app_read / app_write) | Password manager; Worker secrets of the AI tools Worker | Read views / audited writes to listed tables | AI tools Worker | Yearly |
 | Supabase publishable key | Worker secrets | Nothing on its own (RLS and roles decide) | Both Workers | When Supabase rotates keys |
 | Supabase JWT signing key (ECC) | Supabase (never exported) | Signs every login token | Supabase Auth | Only after an incident (rotate in Supabase) |
-| GitHub OAuth app client secret | Password manager; Worker secret of the AI tools Worker | Lets the AI tools sign you in with GitHub | AI tools Worker | Yearly |
+| Access for SaaS client secret (AI tools app) | Password manager; Worker secret `ACCESS_CLIENT_SECRET` of the AI tools Worker | Lets the AI tools read who signed in through Access | AI tools Worker | Yearly |
+| GitHub and Google OAuth clients for Cloudflare Access (login methods) | Password manager; Cloudflare Zero Trust → Identity providers | Let Access sign people in with GitHub or Google | Cloudflare Access | Yearly |
 | AI tools Worker secrets (all) | Cloudflare (`npx wrangler secret list --name <worker>`) | See the rows above | AI tools Worker | With the key each one holds |
 | Turnstile secret | Cloudflare Turnstile; Worker secret `TURNSTILE_SECRET` | Verify form challenges | API Worker | Yearly |
 | R2 token (bucket-scoped, Object Read & Write) | Password manager; GitHub secrets `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | Add and read files in the backup bucket; can't delete or overwrite (bucket lock) | Nightly backup, weekly check | Yearly |

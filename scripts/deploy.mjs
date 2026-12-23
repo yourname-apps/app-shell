@@ -65,8 +65,11 @@ if (!only || only === 'api') {
   }));
 }
 if (!only || only === 'tools') {
-  const githubId = String(local.githubUserId ?? '').trim();
-  if (!/^\d+$/.test(githubId)) fail(`${LOCAL}: set "githubUserId" to your numeric GitHub user id (gh api user --jq .id).`);
+  // Phase 7: staff sign in through Cloudflare Access (an Access for SaaS OIDC application).
+  const accessBase = String(local.accessOidcBase ?? '').trim().replace(/\/+$/, '');
+  if (!/^https:\/\/[a-z0-9-]+\.cloudflareaccess\.com\/cdn-cgi\/access\/sso\/oidc\/[A-Za-z0-9]+$/.test(accessBase)) {
+    fail(`${LOCAL}: set "accessOidcBase" to your Access app's OIDC address (https://<team>.cloudflareaccess.com/cdn-cgi/access/sso/oidc/<client-id>).`);
+  }
   let kvId = String(local.toolsKvId || '').trim();
   if (!/^[0-9a-f]{32}$/.test(kvId)) {
     if (!dry) fail(`${LOCAL}: set "toolsKvId" to the id of the AI tools key-value store (step 5 creates it).`);
@@ -76,7 +79,7 @@ if (!only || only === 'tools') {
   workers.push(build('workers/ai-tools', `tools.${domain}`, (cfg) => {
     cfg.vars = { ...(cfg.vars || {}),
       PUBLIC_URL: `https://tools.${domain}`,   // the tools server's own address (sign-in and token audience)
-      ALLOWED_GITHUB_ID: githubId,             // the ONE GitHub account let in
+      ACCESS_OIDC_BASE: accessBase,            // where staff sign in (Cloudflare Access); not a secret
       SUPABASE_URL: supabaseUrl };
     cfg.kv_namespaces = [{ binding: 'OAUTH_KV', id: kvId }];   // sign-in records (hashed and encrypted by the library)
   }));

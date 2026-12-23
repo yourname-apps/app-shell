@@ -4,7 +4,7 @@ import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { handleMcp } from '../src/mcp.js';
 import { TOOLS, READ_TOOLS, ALL_TOOLS, callTool, _resetTokenCache } from '../src/tools.js';
-import { isAllowedUser, githubAuthorizeUrl, challengeFor, newVerifier } from '../src/github.js';
+import { accessAuthorizeUrl, accessConfig, verifyIdToken, challengeFor, newVerifier, _resetKeyCache } from '../src/access.js';
 import { consentPage, escape } from '../src/pages.js';
 
 const H = { 'x-test': '1' };
@@ -86,15 +86,20 @@ beforeEach(() => _resetTokenCache());
 
 test('tools: read tools use the reader token, write tools the writer token, and both are logged', async () => {
   fakeFetch(() => Response.json([{ id: 1 }]));
-  await callTool(env, { name: 'query', args: { table: 'sample_items' }, actor: '42', allowed: ALL_TOOLS });
-  await callTool(env, { name: 'add', args: { table: 'sample_items', values: { title: 'x' } }, actor: '42', allowed: ALL_TOOLS });
+  await callTool(env, { name: 'query', args: { table: 'sample_items' }, staff: 'coach@example.com', actor: '42', allowed: ALL_TOOLS });
+  await callTool(env, { name: 'add', args: { table: 'sample_items', values: { title: 'x' } }, staff: 'coach@example.com', actor: '42', allowed: ALL_TOOLS });
   const rpcs = calls.filter((c) => c.url.includes('/rpc/')).map((c) => `${c.url.split('/rpc/')[1]}:${c.init.headers.authorization}`);
   assert.deepEqual(rpcs, [
     'ai_query:Bearer tok-reader@example.com', 'ai_log:Bearer tok-reader@example.com',
     'ai_add:Bearer tok-writer@example.com', 'ai_log:Bearer tok-writer@example.com',
   ]);
   const q = JSON.parse(calls.find((c) => c.url.endsWith('/rpc/ai_query')).init.body);
-  assert.deepEqual(q, { p_table: 'sample_items', p_filters: {}, p_order_by: null, p_limit: 50 });
+  assert.deepEqual(q, { p_staff: 'coach@example.com', p_table: 'sample_items', p_filters: {}, p_order_by: null, p_limit: 50 });
+  // every tool names the staff member, so the database can check their roles (S1)
+  for (const n of ALL_TOOLS) assert.equal(TOOLS[n].params({ table: 't', values: {}, id: 1, undo_id: 1 }, 's@x.co').p_staff, 's@x.co');
+  // the call log gets the staff id, never the email
+  const log = JSON.parse(calls.find((c) => c.url.endsWith('/rpc/ai_log')).init.body);
+  assert.equal(log.p_actor, '42');
 });
 
 test('tools: a refusal from the database comes back as a tool error, and is logged as not ok', async () => {
@@ -133,23 +138,66 @@ test('tools: the database being unreachable is a clear tool error, with no detai
   assert.doesNotMatch(r.content[0].text, /secret detail/);
 });
 
-// ---------- GitHub sign-in
-test('GitHub: only the one allowed numeric id gets in', () => {
-  const e = { ALLOWED_GITHUB_ID: '4242' };
-  assert.equal(isAllowedUser(e, '4242'), true);
-  assert.equal(isAllowedUser(e, 4242), true);
-  for (const id of ['42420', '424', '', 'undefined', ' 4242']) assert.equal(isAllowedUser(e, id), false);
-  assert.equal(isAllowedUser({ ALLOWED_GITHUB_ID: '' }, ''), false);       // unset: nobody gets in
-  assert.equal(isAllowedUser({ ALLOWED_GITHUB_ID: 'abc' }, 'abc'), false); // not a number: nobody gets in
+// ---------- Cloudflare Access sign-in (Phase 7)
+const BASE = 'https://team.cloudflareaccess.com/cdn-cgi/access/sso/oidc/abc123';
+const aenv = { ACCESS_OIDC_BASE: BASE, ACCESS_CLIENT_SECRET: 's' };
+const kp = await crypto.subtle.generateKey({ name: 'RSASSA-PKCS1-v1_5', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' }, true, ['sign', 'verify']);
+const other = await crypto.subtle.generateKey({ name: 'RSASSA-PKCS1-v1_5', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' }, true, ['sign', 'verify']);
+const pub = { ...(await crypto.subtle.exportKey('jwk', kp.publicKey)), kid: 'k1' };
+const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
+async function token(claims, { key = kp.privateKey, header = { alg: 'RS256', kid: 'k1' } } = {}) {
+  const body = `${b64(header)}.${b64(claims)}`;
+  const sig = await crypto.subtle.sign('RSASSA-PKCS1-v1_5', key, new TextEncoder().encode(body));
+  return `${body}.${Buffer.from(sig).toString('base64url')}`;
+}
+const good = () => ({ iss: BASE, aud: 'abc123', exp: Math.floor(Date.now() / 1000) + 300, iat: Math.floor(Date.now() / 1000), nonce: 'n1', email: 'Coach@Example.com' });
+function fakeJwks() {
+  _resetKeyCache();
+  globalThis.fetch = async (url) => {
+    if (String(url) === `${BASE}/jwks`) return Response.json({ keys: [pub] });
+    throw new Error(`unexpected fetch ${url}`);
+  };
+}
+
+test('Access: only a real Access OIDC address is accepted as the setting', () => {
+  assert.deepEqual(accessConfig(aenv), { base: BASE, clientId: 'abc123' });
+  for (const bad of ['', 'http://team.cloudflareaccess.com/cdn-cgi/access/sso/oidc/abc', 'https://evil.example/cdn-cgi/access/sso/oidc/abc', 'https://team.cloudflareaccess.com.evil.example/cdn-cgi/access/sso/oidc/abc']) {
+    assert.throws(() => accessConfig({ ACCESS_OIDC_BASE: bad }));
+  }
 });
 
-test('GitHub: the sign-in link uses PKCE S256 and asks for no permissions', async () => {
+test('Access: the sign-in link uses PKCE S256, a nonce, and asks only for openid and email', async () => {
   const v = newVerifier();
   assert.equal(v.length, 43);
-  const url = new URL(githubAuthorizeUrl({ GITHUB_CLIENT_ID: 'cid' }, { state: 's', challenge: await challengeFor(v), callbackUrl: 'https://tools.example/callback' }));
+  const url = new URL(accessAuthorizeUrl(aenv, { state: 's', nonce: 'n1', challenge: await challengeFor(v), callbackUrl: 'https://tools.example/callback' }));
+  assert.equal(url.origin + url.pathname, `${BASE}/authorization`);
   assert.equal(url.searchParams.get('code_challenge_method'), 'S256');
-  assert.equal(url.searchParams.get('scope'), null);
-  assert.equal(url.searchParams.get('allow_signup'), 'false');
+  assert.equal(url.searchParams.get('scope'), 'openid email');
+  assert.equal(url.searchParams.get('nonce'), 'n1');
+  assert.equal(url.searchParams.get('client_id'), 'abc123');
+});
+
+test('Access: a correctly signed token is accepted', async () => {
+  fakeJwks();
+  const c = await verifyIdToken(aenv, await token(good()), { nonce: 'n1' });
+  assert.equal(c.email, 'Coach@Example.com');
+});
+
+test('Access: forged, foreign, expired or replayed tokens are refused', async () => {
+  fakeJwks();
+  const cases = [
+    ['id_token_signature', await token(good(), { key: other.privateKey })],             // signed by someone else
+    ['id_token_alg', await token(good(), { header: { alg: 'none', kid: 'k1' } })],      // "no signature" trick
+    ['id_token_iss', await token({ ...good(), iss: 'https://evil.example' })],          // another issuer
+    ['id_token_aud', await token({ ...good(), aud: 'another-app' })],                   // made for another app
+    ['id_token_expired', await token({ ...good(), exp: Math.floor(Date.now() / 1000) - 10 })],
+    ['id_token_nonce', await token({ ...good(), nonce: 'other' })],                     // from another sign-in
+    ['id_token_email', await token({ ...good(), email: undefined })],
+    ['id_token_shape', 'not.a-token'],
+  ];
+  for (const [reason, t] of cases) {
+    await assert.rejects(verifyIdToken(aenv, t, { nonce: 'n1' }), new RegExp(reason), reason);
+  }
 });
 
 // ---------- consent page

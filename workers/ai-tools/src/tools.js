@@ -2,6 +2,8 @@
 // (api.ai_describe, api.ai_query, api.ai_add, api.ai_edit, api.ai_delete, api.ai_undo).
 // The database decides what is allowed; this file only describes the tools to Claude,
 // picks the right one-role token, and writes every call to the call log (api.ai_log).
+// Since Phase 7 every call names the signed-in staff member (p_staff, their Access-verified email),
+// and the database checks that person's roles before doing anything.
 // Settings: SUPABASE_URL (var), SUPABASE_PUBLISHABLE_KEY, READER_EMAIL, READER_PASSWORD,
 // WRITER_EMAIL, WRITER_PASSWORD (Worker secrets).
 
@@ -18,7 +20,7 @@ export const TOOLS = {
       inputSchema: { type: 'object', properties: {}, additionalProperties: false },
       annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false },
     },
-    params: () => ({}),
+    params: (a, staff) => ({ p_staff: staff }),
   },
   query: {
     role: 'read', fn: 'ai_query',
@@ -39,7 +41,7 @@ export const TOOLS = {
       },
       annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false },
     },
-    params: (a) => ({ p_table: a.table, p_filters: a.filters ?? {}, p_order_by: a.order_by ?? null, p_limit: a.limit ?? 50 }),
+    params: (a, staff) => ({ p_staff: staff, p_table: a.table, p_filters: a.filters ?? {}, p_order_by: a.order_by ?? null, p_limit: a.limit ?? 50 }),
   },
   add: {
     role: 'write', fn: 'ai_add',
@@ -55,7 +57,7 @@ export const TOOLS = {
       },
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     },
-    params: (a) => ({ p_table: a.table, p_values: a.values }),
+    params: (a, staff) => ({ p_staff: staff, p_table: a.table, p_values: a.values }),
   },
   edit: {
     role: 'write', fn: 'ai_edit',
@@ -71,7 +73,7 @@ export const TOOLS = {
       },
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
     },
-    params: (a) => ({ p_table: a.table, p_id: String(a.id), p_values: a.values }),
+    params: (a, staff) => ({ p_staff: staff, p_table: a.table, p_id: String(a.id), p_values: a.values }),
   },
   delete: {
     role: 'write', fn: 'ai_delete',
@@ -87,7 +89,7 @@ export const TOOLS = {
       },
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
     },
-    params: (a) => ({ p_table: a.table, p_id: String(a.id) }),
+    params: (a, staff) => ({ p_staff: staff, p_table: a.table, p_id: String(a.id) }),
   },
   undo: {
     role: 'write', fn: 'ai_undo',
@@ -103,7 +105,7 @@ export const TOOLS = {
       },
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
     },
-    params: (a) => ({ p_undo_id: a.undo_id }),
+    params: (a, staff) => ({ p_staff: staff, p_undo_id: a.undo_id }),
   },
 };
 
@@ -157,24 +159,33 @@ export async function logCall(env, role, entry) {
   }
 }
 
+/** The staff id of an active staff member, or null if the database refuses them. Throws if unreachable. */
+export async function whoami(env, email) {
+  const r = await rpc(env, 'read', 'ai_whoami', { p_staff: email });
+  if (!r.ok) return null;
+  const j = await r.json().catch(() => null);
+  return j && typeof j.staff_id === 'string' ? j.staff_id : null;
+}
+
 const text = (value, isError = false) => ({
   content: [{ type: 'text', text: typeof value === 'string' ? value : JSON.stringify(value, null, 2) }],
   ...(isError ? { isError: true } : {}),
 });
 
 /**
- * Run one tool for the signed-in person. `allowed` is the list of tools on this address
+ * Run one tool for the signed-in person: `staff` is their email (the database checks their roles),
+ * `actor` their staff id (for the call log). `allowed` is the list of tools on this address
  * (all six on /mcp, describe and query on /mcp-read).
  * `waitUntil` lets the call log finish after the answer is sent.
  */
-export async function callTool(env, { name, args, actor, allowed, waitUntil }) {
+export async function callTool(env, { name, args, staff, actor, allowed, waitUntil }) {
   const tool = TOOLS[name];
   if (!tool || !allowed.includes(name)) {
     return text(`Tool "${name}" is not available here.`, true);
   }
   let result, ok = false;
   try {
-    const r = await rpc(env, tool.role, tool.fn, tool.params(args));
+    const r = await rpc(env, tool.role, tool.fn, tool.params(args, staff));
     const body = await r.json().catch(() => null);
     if (r.ok) {
       ok = true;
