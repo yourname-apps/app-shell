@@ -1,0 +1,55 @@
+// Email templates, English and Spanish. Each has a subject and a body with {{placeholders}}.
+// Rules (S5 and safety):
+//  - only the values a template names are used; a missing one is an error (the job goes to the alert);
+//  - every value is HTML-escaped in the HTML version and stripped of line breaks in the subject;
+//  - no images, no tracking, no remote content; one plain-text and one simple HTML part.
+// An app adds its own templates here (or in its own copy), with both languages.
+
+export const TEMPLATES = {
+  // Sent by the admin kit's "Send me a test email" button, to the signed-in person only.
+  test: {
+    vars: ['name'],
+    en: { subject: '{{app}}: test email',
+          body: 'Hi {{name}},\n\nThis is a test email from {{app}}. If you can read this, email sending works.\n\nNo action is needed.' },
+    es: { subject: '{{app}}: correo de prueba',
+          body: 'Hola {{name}}:\n\nEste es un correo de prueba de {{app}}. Si puedes leerlo, el envío de correos funciona.\n\nNo tienes que hacer nada.' },
+  },
+  // Sent to ALERT_EMAIL when a job failed every retry (S4). Names the job, never its contents.
+  alert_job_failed: {
+    vars: ['job', 'type', 'reason', 'at'],
+    en: { subject: '{{app}} alert: a background job failed',
+          body: 'A background job failed after all its retries and was moved to the dead-letter queue.\n\nJob id: {{job}}\nJob type: {{type}}\nReason: {{reason}}\nTime (UTC): {{at}}\n\nThe job\'s contents are not included. Check the jobs Worker logs with this job id.' },
+    es: { subject: 'Alerta de {{app}}: falló una tarea en segundo plano',
+          body: 'Una tarea en segundo plano falló tras todos sus reintentos y pasó a la cola de errores.\n\nId de la tarea: {{job}}\nTipo: {{type}}\nMotivo: {{reason}}\nHora (UTC): {{at}}\n\nNo se incluye el contenido de la tarea. Revisa los registros del Worker de tareas con este id.' },
+  },
+};
+
+export class TemplateError extends Error {}
+
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+function fill(text, values, escape) {
+  return text.replace(/\{\{(\w+)\}\}/g, (_, k) => {
+    if (!(k in values)) throw new TemplateError(`missing value ${k}`);
+    return escape ? esc(values[k]) : String(values[k]);
+  });
+}
+
+/** Build { subject, text, html } for a template, language and values. Throws TemplateError on bad input. */
+export function render(name, lang, data, appName) {
+  const t = Object.prototype.hasOwnProperty.call(TEMPLATES, name) ? TEMPLATES[name] : null;
+  if (!t) throw new TemplateError('unknown template');
+  const l = lang === 'es' ? 'es' : 'en';
+  const values = { app: appName || 'App' };
+  for (const k of t.vars) {
+    const v = data && data[k];
+    if (typeof v !== 'string' && typeof v !== 'number') throw new TemplateError(`missing value ${k}`);
+    values[k] = String(v).slice(0, 500);
+  }
+  const subject = fill(t[l].subject, values, false).replace(/[\r\n]+/g, ' ').slice(0, 200);
+  const text = fill(t[l].body, values, false);
+  const html = '<!doctype html><html><body style="font-family:Arial,sans-serif;font-size:15px;line-height:1.5;color:#111">'
+    + fill(t[l].body, values, true).split('\n\n').map((p) => `<p>${p.replace(/\n/g, '<br>')}</p>`).join('')
+    + '</body></html>';
+  return { subject, text, html };
+}

@@ -7,7 +7,8 @@
     "deploy:dry": "node scripts/deploy.mjs --dry-run",
     "test:worker": "node --test workers/api/test/index.test.mjs",
     "test:tools": "node --import ./workers/ai-tools/test/cloudflare-shim.mjs --test workers/ai-tools/test/units.test.mjs workers/ai-tools/test/oauth-flow.test.mjs",
-    "test:admin": "node --test workers/admin/test/admin.test.mjs"
+    "test:admin": "node --test workers/admin/test/admin.test.mjs",
+    "test:jobs": "node --test workers/jobs/test/jobs.test.mjs"
   },
   "devDependencies": {
     "wrangler": "4.176.0"

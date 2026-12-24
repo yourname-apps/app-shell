@@ -18,6 +18,9 @@ Naming in the password manager: `<project> · <what>` (for example `<project> ·
 | Supabase JWT signing key (ECC) | Supabase (never exported) | Signs every login token | Supabase Auth | Only after an incident (rotate in Supabase) |
 | Access for SaaS client secret (AI tools app) | Password manager; Worker secret `ACCESS_CLIENT_SECRET` of the AI tools Worker | Lets the AI tools read who signed in through Access | AI tools Worker | Yearly |
 | GitHub and Google OAuth clients for Cloudflare Access (login methods) | Password manager; Cloudflare Zero Trust → Identity providers | Let Access sign people in with GitHub or Google | Cloudflare Access | Yearly |
+| Resend API key `jobs-worker` (sending only, one domain) | Password manager; Worker secret `RESEND_API_KEY` of the jobs Worker | Send email from mail.<domain> only; can't read emails or change settings | Jobs Worker | Yearly, or at once if leaked |
+| Resend API key `supabase-auth-smtp` (sending only, one domain) | Password manager; Supabase → Authentication → SMTP password | Send Supabase sign-in emails from mail.<domain> only | Supabase Auth | Yearly, or at once if leaked |
+| Alert address `ALERT_EMAIL` | Worker secret of the jobs Worker | Where dead-job alerts go (not a credential; kept out of the code) | Jobs Worker | When the owner changes |
 | Admin kit Access AUD tag | `shell.local.json` (git-ignored), deployed as the var `ACCESS_AUD` | Not secret: names which Access app the admin kit trusts | Admin kit Worker | Only if the Access app is recreated |
 | AI tools Worker secrets (all) | Cloudflare (`npx wrangler secret list --name <worker>`) | See the rows above | AI tools Worker | With the key each one holds |
 | Turnstile secret | Cloudflare Turnstile; Worker secret `TURNSTILE_SECRET` | Verify form challenges | API Worker | Yearly |

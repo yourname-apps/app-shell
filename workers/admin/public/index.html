@@ -59,6 +59,14 @@
   </section>
 
   <section id="activity" hidden>
+    <div class="panel tests">
+      <div class="lbl" data-i="testsTitle">Tests (only to your own address)</div>
+      <div class="row">
+        <button class="btn ghost" id="testEmail" type="button" data-i="testEmail">Send me a test email</button>
+        <button class="btn ghost" id="testFail" type="button" data-i="testFail">Run a job that fails</button>
+      </div>
+      <div class="lbl" id="testOut" aria-live="polite"></div>
+    </div>
     <div class="row"><button class="btn ghost" id="refresh" type="button" data-i="refresh">Refresh</button></div>
     <div class="panel"><table><thead><tr><th data-i="when">When</th><th data-i="who">Who</th><th data-i="what">What</th><th data-i="res">Result</th></tr></thead>
     <tbody id="actRows"></tbody></table></div>

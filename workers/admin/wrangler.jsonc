@@ -10,8 +10,12 @@
   // The page's own files (HTML, CSS, script). run_worker_first: the Worker checks the Access
   // sign-in BEFORE any file is served, so nothing at all is sent to someone who isn't signed in.
   "assets": { "directory": "./public", "binding": "ASSETS", "run_worker_first": true },
+  // The jobs queue: the admin kit only ADDS jobs (the two test buttons); the jobs Worker runs them.
+  "queues": { "producers": [ { "queue": "jobs", "binding": "JOBS" } ] },
   // Per-person limit: 120 requests per 60 seconds in each Cloudflare location.
   "ratelimits": [
-    { "name": "ADMIN_LIMITER", "namespace_id": "1003", "simple": { "limit": 120, "period": 60 } }
+    { "name": "ADMIN_LIMITER", "namespace_id": "1003", "simple": { "limit": 120, "period": 60 } },
+    // Test buttons: at most 3 per minute per person, so they can't use up the daily email allowance.
+    { "name": "TEST_LIMITER", "namespace_id": "1004", "simple": { "limit": 3, "period": 60 } }
   ]
 }

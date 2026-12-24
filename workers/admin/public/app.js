@@ -23,6 +23,9 @@
       delRole: 'Delete this role', sure: 'Click again to delete it',
       refresh: 'Refresh', when: 'When', who: 'Who', what: 'What', res: 'Result', ok: 'OK', refused: 'Refused',
       unknown: 'unknown sign-in', noActivity: 'No AI activity yet.',
+      testsTitle: 'Tests (only to your own address)', testEmail: 'Send me a test email', testFail: 'Run a job that fails',
+      testEmailOk: 'Queued. The test email should arrive in a minute or two (check Spam the first time).',
+      testFailOk: 'Queued. It will fail and retry for about 3 minutes, then an alert email goes to the alert address.',
       saved: '✓ Saved', loading: 'Loading…',
       expired: 'Your sign-in has ended. Reload the page to sign in again.',
       failed: 'Could not reach the server. Check your connection and try again.',
@@ -48,6 +51,9 @@
       delRole: 'Borrar este rol', sure: 'Haz clic otra vez para borrarlo',
       refresh: 'Actualizar', when: 'Cuándo', who: 'Quién', what: 'Qué', res: 'Resultado', ok: 'OK', refused: 'Rechazado',
       unknown: 'inicio de sesión desconocido', noActivity: 'Aún no hay actividad de IA.',
+      testsTitle: 'Pruebas (solo a tu propio correo)', testEmail: 'Envíame un correo de prueba', testFail: 'Ejecutar una tarea que falla',
+      testEmailOk: 'En cola. El correo de prueba debería llegar en un minuto o dos (la primera vez revisa Spam).',
+      testFailOk: 'En cola. Fallará y se reintentará durante unos 3 minutos; luego llegará un correo de alerta a la dirección de alertas.',
       saved: '✓ Guardado', loading: 'Cargando…',
       expired: 'Tu sesión ha terminado. Recarga la página para volver a entrar.',
       failed: 'No se pudo conectar con el servidor. Revisa tu conexión e inténtalo otra vez.',
@@ -272,6 +278,15 @@
     });
   }
   $('refresh').addEventListener('click', loadActivity);
+  function runTest(path, okKey, ev) {
+    var out = $('testOut'); out.textContent = t('loading');
+    call('POST', path, { lang: lang }).then(function (res) {
+      if (res.ok) { out.textContent = t(okKey) + (res.data && res.data.job ? ' (' + String(res.data.job).slice(0, 8) + ')' : ''); burst(ev); }
+      else out.textContent = res.error || t('failed');
+    });
+  }
+  $('testEmail').addEventListener('click', function (ev) { runTest('/api/test/email', 'testEmailOk', ev); });
+  $('testFail').addEventListener('click', function (ev) { runTest('/api/test/fail', 'testFailOk', ev); });
 
   // ------------------------------------------------------------ tabs, language, start
   function showTab(name) {
