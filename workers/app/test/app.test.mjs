@@ -5,13 +5,19 @@ import worker, { csp } from '../src/index.js';
 
 const env = {
   API_ORIGIN: 'https://api.example.com', TURNSTILE_SITE_KEY: '0x4AAAAAAATEST',
-  ASSETS: { fetch: async (req) => new Response(`file:${new URL(req.url).pathname}`, { headers: { 'content-type': 'text/html' } }) },
+  // Behaves like Cloudflare's file host: "/" serves index.html, and "/index.html" redirects to "/".
+  ASSETS: { fetch: async (req) => {
+    const path = new URL(req.url).pathname;
+    if (path === '/index.html') return new Response(null, { status: 307, headers: { location: '/' } });
+    return new Response(`file:${path === '/' ? '/index.html' : path}`, { headers: { 'content-type': 'text/html' } });
+  } },
 };
 const get = (path, method = 'GET') => worker.fetch(new Request(`https://app.example.com${path}`, { method }), env);
 
 test('every page path serves the one page file, never cached', async () => {
   for (const p of ['/', '/signin', '/signup', '/forgot', '/account', '/auth/confirm']) {
     const r = await get(p);
+    assert.equal(r.status, 200, `${p} must not redirect (a redirect here loops forever)`);
     assert.equal(await r.text(), 'file:/index.html', p);
     assert.equal(r.headers.get('cache-control'), 'no-store');
   }

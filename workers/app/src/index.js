@@ -35,8 +35,9 @@ export default {
       return new Response(JSON.stringify({ api: env.API_ORIGIN, turnstile: env.TURNSTILE_SITE_KEY }), {
         headers: { ...headers, 'content-type': 'application/json', 'cache-control': 'no-store' } });
     }
-    // Every page is the same small file; the script shows the right view.
-    const asset = PAGES.has(url.pathname) ? new Request(new URL('/index.html', url), request) : request;
+    // Every page is the same small file; the script shows the right view. Ask the file host for "/"
+    // (it serves index.html there): asking for "/index.html" gets a redirect to "/", which would loop.
+    const asset = PAGES.has(url.pathname) ? new Request(new URL('/', url), request) : request;
     const file = await env.ASSETS.fetch(asset);
     const res = new Response(file.body, file);
     for (const [k, v] of Object.entries(headers)) res.headers.set(k, v);
