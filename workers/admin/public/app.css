@@ -10,6 +10,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 .grid{position:fixed;inset:0;z-index:-1;background-image:linear-gradient(#ffffff06 1px,transparent 1px),linear-gradient(90deg,#ffffff06 1px,transparent 1px);background-size:32px 32px;mask-image:linear-gradient(#000,transparent 80%)}
 @keyframes drift{to{transform:translate(3%,-2%) rotate(4deg) scale(1.05)}}
 .bar{display:flex;flex-wrap:wrap;align-items:center;gap:12px;padding:12px 16px;backdrop-filter:blur(14px);background:#171a21cc;border-bottom:1px solid #262a33;position:sticky;top:0;z-index:5}
+.brand{display:flex;align-items:center;gap:8px}
 .logo{font-weight:700;letter-spacing:.12em;background:linear-gradient(90deg,#5eead4,#2dd4bf,#a5b4fc,#5eead4);-webkit-background-clip:text;background-clip:text;color:transparent;background-size:300%;animation:shine 12s linear infinite}
 @keyframes shine{to{background-position:300%}}
 .tabs{position:relative;display:flex;gap:2px;padding:3px;border-radius:10px;background:#0f1115;border:1px solid #262a33}

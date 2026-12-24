@@ -8,6 +8,12 @@
   "preview_urls": false,               // no extra preview address per version
   // Per-IP limit for form posts: 5 per 60 seconds in each Cloudflare location (the period must be 10 or 60).
   "ratelimits": [
-    { "name": "FORM_LIMITER", "namespace_id": "1001", "simple": { "limit": 5, "period": 60 } }
-  ]
+    { "name": "FORM_LIMITER", "namespace_id": "1001", "simple": { "limit": 5, "period": 60 } },
+    // Step 6, customer accounts: 20 account requests a minute per IP, and 5 sign-in tries a minute
+    // per IP + email (a burst of password guesses is blocked: S9).
+    { "name": "AUTH_LIMITER", "namespace_id": "1005", "simple": { "limit": 20, "period": 60 } },
+    { "name": "SIGNIN_LIMITER", "namespace_id": "1006", "simple": { "limit": 5, "period": 60 } }
+  ],
+  // Step 6: the Send Email hook puts our own emails on the jobs queue; the jobs Worker sends them.
+  "queues": { "producers": [ { "queue": "jobs", "binding": "JOBS" } ] }
 }

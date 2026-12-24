@@ -7,7 +7,8 @@
 //      AI tools Worker -> tools.<your domain>
 //      Admin kit       -> admin.<your domain>   (behind a Cloudflare Access self-hosted app)
 //      Jobs Worker     -> no web address at all (queues + one daily Cron Trigger)
-// Options: --dry-run (build and check only), --only=api, --only=tools, --only=admin or --only=jobs (one Worker),
+//      App Worker      -> app.<your domain>   (customer pages; always a subdomain, never the main domain)
+// Options: --dry-run (build and check only), --only=api, --only=app, --only=tools, --only=admin or --only=jobs,
 //          --skip-db (no migrations).
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { execSync } from 'node:child_process';
@@ -17,7 +18,7 @@ const args = process.argv.slice(2);
 const dry = args.includes('--dry-run');
 const skipDb = args.includes('--skip-db');
 const only = (args.find((a) => a.startsWith('--only=')) || '').slice('--only='.length);
-if (only && !['api', 'tools', 'admin', 'jobs'].includes(only)) { console.error('--only must be api, tools, admin or jobs'); process.exit(1); }
+if (only && !['api', 'app', 'tools', 'admin', 'jobs'].includes(only)) { console.error('--only must be api, app, tools, admin or jobs'); process.exit(1); }
 
 const fail = (msg) => { console.error(msg); process.exit(1); };
 if (!existsSync(LOCAL)) fail(`Missing ${LOCAL}. Copy shell.local.example.json to ${LOCAL} and fill in your own values.`);
@@ -76,7 +77,20 @@ if (!only || only === 'api') {
   workers.push(build('workers/api', `api.${domain}`, (cfg) => {
     cfg.vars = { ...(cfg.vars || {}),
       ALLOWED_ORIGINS: origins.join(','),   // the only sites allowed to call the API (CORS)
+      APP_ORIGIN: `https://app.${domain}`,  // the only site allowed to use /auth/* (customer accounts)
       SUPABASE_URL: supabaseUrl };          // where the Data API lives (not a secret; the keys are Worker secrets)
+  }));
+}
+// Step 6: the customer pages. The Turnstile site key is public, but per app, so it stays in shell.local.json.
+if (!only || only === 'app') {
+  const siteKey = String(local.turnstileSiteKey ?? '').trim();
+  if (!/^0x[A-Za-z0-9_-]{10,60}$/.test(siteKey)) {
+    fail(`${LOCAL}: set "turnstileSiteKey" to the Turnstile widget's site key (starts with 0x; Cloudflare → Turnstile).`);
+  }
+  workers.push(build('workers/app', `app.${domain}`, (cfg) => {
+    cfg.vars = { ...(cfg.vars || {}),
+      API_ORIGIN: `https://api.${domain}`,  // the pages may only talk to this API (CSP connect-src)
+      TURNSTILE_SITE_KEY: siteKey };        // public: shown to the browser for the bot check
   }));
 }
 // Phase 7: staff sign in through Cloudflare Access. The AI tools use an Access for SaaS (OIDC) app;

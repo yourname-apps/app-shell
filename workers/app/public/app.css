@@ -1,0 +1,29 @@
+/* Customer pages: the shell's Graphite and teal look, calm and readable. Apps restyle their copy. */
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;min-height:100vh;font:15px/1.55 "Segoe UI",system-ui,sans-serif;color:#e5e7eb;background:#0f1115}
+.bar{display:flex;align-items:center;gap:12px;padding:12px 16px;border-bottom:1px solid #262a33;background:#171a21}
+.brand{display:flex;align-items:center;gap:8px}.logo{font-weight:700;letter-spacing:.06em;color:#5eead4}.sp{flex:1}
+.lang{display:flex;padding:2px;border-radius:9px;background:#0f1115;border:1px solid #262a33}
+.lang button{padding:3px 9px;border:0;border-radius:7px;background:none;color:#9ca3af;font-size:12px;cursor:pointer}
+.lang button.on{background:#e5e7eb;color:#0f1115}
+main{max-width:440px;margin:28px auto;padding:0 16px}
+.card{background:#171a21;border:1px solid #262a33;border-radius:14px;padding:20px;margin-bottom:14px}
+h1{font-size:21px;margin:0 0 14px}h2{font-size:16px;margin:0 0 10px}
+label{display:block;font-size:13px;color:#9ca3af;margin:10px 0 4px}
+input,select{width:100%;padding:9px 12px;border-radius:10px;border:1px solid #2f3440;background:#0f1115;color:#e5e7eb;font:inherit}
+input:focus,select:focus{outline:none;border-color:#2dd4bf;box-shadow:0 0 0 3px #2dd4bf26}
+:focus-visible{outline:2px solid #2dd4bf;outline-offset:2px}
+.btn{margin-top:14px;width:100%;padding:10px 14px;border:0;border-radius:10px;font:inherit;font-weight:600;color:#0f1115;background:#2dd4bf;cursor:pointer}
+.btn.ghost{background:#20242c;color:#e5e7eb;border:1px solid #2f3440}
+.btn[disabled]{opacity:.6;cursor:wait}
+.hint{font-size:12.5px;color:#6b7280;margin:6px 0}
+.err{min-height:18px;font-size:13px;color:#fb7185;margin-top:8px}
+.msg{border:1px solid #2dd4bf55;background:#2dd4bf12;color:#99f6e4;border-radius:10px;padding:9px 12px;margin-bottom:14px}
+.msg.bad{border-color:#fb718566;background:#fb71850f;color:#fecdd3}
+.links{text-align:center;font-size:13.5px;color:#6b7280}
+a,.link{color:#5eead4;text-decoration:none;background:none;border:0;font:inherit;cursor:pointer}a:hover,.link:hover{text-decoration:underline}
+.ts{margin-top:12px;min-height:65px}
+#m-qr{display:block;margin:10px auto;background:#fff;border-radius:8px;padding:6px}
+code{background:#0f1115;border:1px solid #262a33;border-radius:6px;padding:1px 6px;word-break:break-all}
+.hist{list-style:none;margin:0;padding:0;font-size:13px}.hist li{display:flex;gap:8px;padding:6px 0;border-bottom:1px solid #20242c}
+.hist .t{color:#6b7280;min-width:120px}.hist .no{color:#fb7185}

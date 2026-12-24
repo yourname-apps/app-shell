@@ -64,7 +64,7 @@ test('values are escaped in the HTML part and line breaks removed from the subje
   assert.doesNotMatch(m.html, /<script>/);
   assert.match(m.html, /&lt;script&gt;alert\(1\)&lt;\/script&gt;&quot;&amp;/);
   assert.doesNotMatch(m.subject, /\n/);
-  assert.doesNotMatch(m.html, /<img|https?:\/\//);            // no images, no remote content, no tracking
+  assert.doesNotMatch(m.html, /<img|https?:\/\/|<a /);        // no images, no remote content, no tracking, no links
 });
 
 test('every template has English and Spanish and only uses the values it declares', () => {
@@ -188,4 +188,29 @@ test('the daily Cron Trigger adds one heartbeat job, and a heartbeat just succee
 test('there is no web interface: any request gets 404', async () => {
   const r = await worker.fetch(new Request('https://x.example/anything', { method: 'POST' }), env());
   assert.equal(r.status, 404);
+});
+
+// ---------- step 6: customer emails
+test('confirm and reset emails: the link is clickable in HTML and plain in text', () => {
+  const link = 'https://app.example.com/auth/confirm?token_hash=abc123&type=recovery';
+  const m = render('reset_password', 'es', { name: 'Ana', link }, 'App');
+  assert.equal(m.subject, 'App: restablece tu contraseña');
+  assert.match(m.text, /Hola Ana/);
+  assert.ok(m.text.includes(link));
+  assert.ok(m.html.includes('<a href="https://app.example.com/auth/confirm?token_hash=abc123&amp;type=recovery">'));
+  assert.equal((m.html.match(/<a /g) || []).length, 1);
+  assert.doesNotMatch(m.html, /<img|<script/);
+});
+
+test('a link that is not a plain https address is refused (no javascript:, no quotes, no http)', () => {
+  for (const link of ['javascript:alert(1)', 'http://app.example.com/x', 'https://app.example.com/x" onclick="y',
+    'https://app.example.com/<b>', 'https://app.example.com', 'ftp://x/y']) {
+    assert.throws(() => render('confirm_signup', 'en', { name: 'A', link }, 'App'), /bad link/, link);
+  }
+});
+
+test('a confirm email job with a bad link goes to the alert, not to the customer', async () => {
+  await run('jobs', [msg({ id: ID, type: 'email', to: TO, template: 'confirm_signup', lang: 'en', data: { name: 'A', link: 'javascript:x' } })]);
+  assert.deepEqual(sent, []);
+  assert.equal(dlq[0].reason, 'bad template input');
 });
