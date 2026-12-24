@@ -92,7 +92,7 @@ function fakeSupabase(url, init) {
     if (!me) return J({}, 401);
     const [, id, act] = fm;
     if (!id && method === 'POST') { const f = { id: '11111111-2222-4333-8444-555555555555', factor_type: 'totp', status: 'unverified' }; me.factors.push(f);
-      return J({ id: f.id, totp: { qr_code: 'data:image/svg+xml;utf-8,<svg/>', secret: 'SECRET', uri: 'otpauth://x' } }); }
+      return J({ id: f.id, totp: { qr_code: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10"/></svg>', secret: 'SECRET', uri: 'otpauth://x' } }); }
     if (method === 'DELETE') { me.factors = me.factors.filter((f) => f.id !== id); return J({ id }); }
     if (act === 'challenge') return J({ id: 'ch-1' });
     if (act === 'verify') {
@@ -363,7 +363,7 @@ test('change password: needs the current one; other devices are signed out; a no
 test('2-step: turn on with a QR code and a code; turn off needs a fresh code; notices are queued', async () => {
   const j = await signedIn();
   const e = await (await call('/auth/mfa/enroll', { body: {}, j })).json();
-  assert.match(e.qr_code, /^data:image\/svg\+xml/);
+  assert.match(e.qr_code, /^data:image\/svg\+xml;charset=utf-8,%3Csvg%20/);      // real Supabase sends plain SVG; the Worker wraps it
   assert.equal((await call('/auth/mfa/enroll/verify', { body: { factor_id: e.factor_id, code: '000000' }, j })).status, 401);
   assert.equal((await call('/auth/mfa/enroll/verify', { body: { factor_id: e.factor_id, code: '123456' }, j })).status, 200);
   assert.deepEqual(jobs.at(-1).data, { name: 'Ana', state: 'on' });

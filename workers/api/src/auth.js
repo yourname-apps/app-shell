@@ -319,8 +319,16 @@ export async function handleAuth(request, env, ctx, path, rid, log) {
       }
       if ((u.j.factors || []).some((f) => f.status === 'verified')) return send(409, { error: 'mfa_already_on' }, s.set, 'mfa_already_on');
       const r = await sb(env, '/auth/v1/factors', { token: s.access, body: { factor_type: 'totp' } });
-      const qr = r.j && r.j.totp && r.j.totp.qr_code;
-      if (!r.ok || !isId(r.j.id) || typeof qr !== 'string' || !qr.startsWith('data:image/svg+xml')) return send(502, { error: 'upstream' }, s.set, 'enroll_failed');
+      // Supabase's REST answer holds the QR code as plain SVG text (its JS library adds the data: prefix
+      // itself). Turn it into a data: image address the page can show with <img>; scripts never run there.
+      const raw = r.j && r.j.totp && r.j.totp.qr_code;
+      let qr = null;
+      if (typeof raw === 'string' && raw.startsWith('data:image/svg+xml')) qr = raw;
+      else if (typeof raw === 'string' && /^\s*(<\?xml[^>]*>\s*)?<svg[\s>]/.test(raw)) qr = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(raw.trim())}`;
+      if (!r.ok || !isId(r.j.id) || !qr) {
+        console.log(JSON.stringify({ rid, event: 'enroll_upstream', status: r.status, code: (r.j && (r.j.error_code || r.j.code)) || null }));
+        return send(502, { error: 'upstream' }, s.set, 'enroll_failed');
+      }
       return send(200, { factor_id: r.j.id, qr_code: qr, secret: r.j.totp.secret }, s.set, 'enroll_started');
     }
 
