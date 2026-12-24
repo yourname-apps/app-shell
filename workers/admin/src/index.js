@@ -14,7 +14,7 @@
 // Settings (never in the code):
 //   PUBLIC_URL, ACCESS_TEAM, ACCESS_AUD, SUPABASE_URL (vars, from shell.local.json via scripts/deploy.mjs)
 //   SUPABASE_PUBLISHABLE_KEY, ADMIN_EMAIL, ADMIN_PASSWORD (Worker secrets)
-//   ASSETS (the page's files), ADMIN_LIMITER (rate-limit binding)
+//   ASSETS (the page's files), ADMIN_LIMITER and TEST_LIMITER (rate limits), JOBS (the jobs queue: step 5 test buttons)
 
 import { accessUser } from './access.js';
 import { adminCall } from './db.js';
@@ -90,6 +90,23 @@ export function sameSite(request, env) {
   return (request.headers.get('content-type') || '').split(';')[0].trim() === 'application/json';
 }
 
+// Step 5 test buttons. Both go only to the signed-in person, so they can't be used to email anyone else.
+//   /api/test/email -> one "test" email to your own (Access-verified) address
+//   /api/test/fail  -> one job made to fail: retries, then the dead-letter alert to ALERT_EMAIL (S4)
+// The database must first confirm you are an active owner or admin (same check as every screen).
+async function testJob(env, email, path, body) {
+  const me = await adminCall(env, 'admin_overview', { p_actor: email });
+  if (!me.ok) return me;
+  const id = crypto.randomUUID();
+  if (path === '/api/test/email') {
+    const name = me.data && me.data.me && typeof me.data.me.name === 'string' ? me.data.me.name : '';
+    await env.JOBS.send({ id, type: 'email', to: email, template: 'test', lang: body.lang === 'es' ? 'es' : 'en', data: { name } });
+  } else {
+    await env.JOBS.send({ id, type: 'test_fail' });
+  }
+  return { ok: true, data: { queued: true, job: id } };
+}
+
 async function api(request, env, email, path, rid, log) {
   const reply = (status, body, reason) => { log(status, reason); return json(status, body, rid); };
   const fromDb = (res, reason) => res.ok
@@ -106,16 +123,21 @@ async function api(request, env, email, path, rid, log) {
     return reply(404, { error: 'not found' }, 'not_found');
   }
   if (request.method !== 'POST') return reply(405, { error: 'method not allowed' }, 'method');
+  const isTest = path === '/api/test/email' || path === '/api/test/fail';
   const action = ACTIONS[path];
-  if (!action) return reply(404, { error: 'not found' }, 'not_found');
+  if (!action && !isTest) return reply(404, { error: 'not found' }, 'not_found');
   if (!sameSite(request, env)) return reply(403, { error: 'refused: not from this page' }, 'cross_site');
   const text = await request.text();
   if (text.length > 4096) return reply(413, { error: 'too large' }, 'too_large');
   let body;
   try { body = JSON.parse(text); } catch { return reply(400, { error: 'not valid JSON' }, 'bad_json'); }
-  if (!body || typeof body !== 'object' || Array.isArray(body) || !action.check(body)) {
-    return reply(400, { error: 'a value is missing or not in the allowed format' }, 'bad_input');
+  const valid = body && typeof body === 'object' && !Array.isArray(body)
+    && (isTest ? (body.lang === undefined || body.lang === 'en' || body.lang === 'es') : action.check(body));
+  if (!valid) return reply(400, { error: 'a value is missing or not in the allowed format' }, 'bad_input');
+  if (isTest && !(await env.TEST_LIMITER.limit({ key: email })).success) {
+    return reply(429, { error: 'too many requests, wait a minute' }, 'test_rate_limit');
   }
+  if (isTest) return fromDb(await testJob(env, email, path, body), path === '/api/test/email' ? 'test_email' : 'test_fail');
   return fromDb(await adminCall(env, action.fn, { p_actor: email, ...action.params(body) }), action.fn);
 }
 

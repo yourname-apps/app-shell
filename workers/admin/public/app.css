@@ -64,6 +64,7 @@ th{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#6b7280;fo
 tbody tr{transition:background .2s}tbody tr:hover{background:#1d2129}
 td.c,th.c{text-align:center}
 .desc{display:block;font-size:12px;color:#6b7280}
+.tests{padding:4px 13px;margin-bottom:12px}.tests .row{margin:6px 0}
 .rl{display:flex;gap:6px;margin-bottom:10px;flex-wrap:wrap}
 .rb{padding:6px 13px;border-radius:10px;border:1px solid #262a33;background:#171a21;color:#9ca3af;transition:.25s}
 .rb.on{color:#e5e7eb;border-color:#2dd4bf;box-shadow:0 0 0 3px #2dd4bf1a}

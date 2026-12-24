@@ -1,0 +1,191 @@
+// Offline tests for the jobs Worker: fake queue messages, a fake Resend, no network.
+// Run: npm run test:jobs
+import { test, beforeEach, afterEach } from 'node:test';
+import assert from 'node:assert/strict';
+import worker, { backoff } from '../src/index.js';
+import { render, TEMPLATES } from '../src/templates.js';
+
+const ID = '11111111-2222-4333-8444-555555555555';
+const TO = 'person@example.com';
+let sent, logs, dlq, queued, resendReply;
+const realFetch = globalThis.fetch;
+const realLog = console.log;
+
+const env = (over = {}) => ({
+  APP_NAME: 'App', MAIL_FROM: 'no-reply@mail.example.com', RESEND_API_KEY: 're_test', ALERT_EMAIL: 'alerts@example.com',
+  JOBS: { send: async (b) => { queued.push(b); } },
+  JOBS_DLQ: { send: async (b) => { dlq.push(b); } },
+  ...over,
+});
+function msg(body, attempts = 1) {
+  const m = { id: 'msg-1', body, attempts, acked: false, retried: null };
+  m.ack = () => { m.acked = true; };
+  m.retry = (o) => { m.retried = o; };
+  return m;
+}
+const run = async (queue, messages, e = env()) => { await worker.queue({ queue, messages }, e); return messages; };
+
+beforeEach(() => {
+  sent = []; logs = []; dlq = []; queued = [];
+  resendReply = () => new Response(JSON.stringify({ id: 'email-1' }), { status: 200 });
+  console.log = (l) => logs.push(String(l));
+  globalThis.fetch = async (url, init) => {
+    assert.equal(String(url), 'https://api.resend.com/emails');
+    sent.push({ headers: init.headers, body: JSON.parse(init.body) });
+    return resendReply();
+  };
+});
+afterEach(() => { globalThis.fetch = realFetch; console.log = realLog; });
+
+const emailJob = (over = {}) => ({ id: ID, type: 'email', to: TO, template: 'test', lang: 'en', data: { name: 'Nia' }, ...over });
+
+// ---------- sending
+test('an email job sends one email through Resend, with the job id as idempotency key', async () => {
+  const [m] = await run('jobs', [msg(emailJob())]);
+  assert.equal(m.acked, true);
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].headers.authorization, 'Bearer re_test');
+  assert.equal(sent[0].headers['idempotency-key'], `job/${ID}`);
+  assert.deepEqual(sent[0].body.to, [TO]);
+  assert.equal(sent[0].body.from, 'App <no-reply@mail.example.com>');
+  assert.equal(sent[0].body.subject, 'App: test email');
+  assert.match(sent[0].body.text, /Hi Nia/);
+});
+
+test('Spanish template when lang is es; anything else falls back to English', async () => {
+  await run('jobs', [msg(emailJob({ lang: 'es' })), msg(emailJob({ lang: 'fr' }))]);
+  assert.equal(sent[0].body.subject, 'App: correo de prueba');
+  assert.match(sent[0].body.text, /Hola Nia/);
+  assert.equal(sent[1].body.subject, 'App: test email');
+});
+
+test('values are escaped in the HTML part and line breaks removed from the subject', () => {
+  const m = render('test', 'en', { name: '<script>alert(1)</script>"&' }, 'My\nApp');
+  assert.doesNotMatch(m.html, /<script>/);
+  assert.match(m.html, /&lt;script&gt;alert\(1\)&lt;\/script&gt;&quot;&amp;/);
+  assert.doesNotMatch(m.subject, /\n/);
+  assert.doesNotMatch(m.html, /<img|https?:\/\//);            // no images, no remote content, no tracking
+});
+
+test('every template has English and Spanish and only uses the values it declares', () => {
+  for (const [name, t] of Object.entries(TEMPLATES)) {
+    for (const l of ['en', 'es']) {
+      assert.ok(t[l] && t[l].subject && t[l].body, `${name} ${l}`);
+      const used = new Set([...(t[l].subject + t[l].body).matchAll(/\{\{(\w+)\}\}/g)].map((x) => x[1]));
+      for (const k of used) assert.ok(k === 'app' || t.vars.includes(k), `${name} ${l} uses ${k}`);
+    }
+  }
+});
+
+// ---------- S4: retries with growing waits, then the dead-letter queue, then an alert
+test('a temporary failure (500, 429, network) is retried with a growing wait', async () => {
+  for (const [reply, attempts, wait] of [[500, 1, 30], [503, 2, 60], [429, 3, 120]]) {
+    resendReply = () => new Response('{}', { status: reply });
+    const [m] = await run('jobs', [msg(emailJob(), attempts)]);
+    assert.equal(m.acked, false);
+    assert.deepEqual(m.retried, { delaySeconds: wait }, `status ${reply}`);
+  }
+  globalThis.fetch = async () => { throw new TypeError('network'); };
+  const [m] = await run('jobs', [msg(emailJob(), 4)]);
+  assert.deepEqual(m.retried, { delaySeconds: 240 });
+  assert.deepEqual(dlq, []);
+});
+
+test('waits double each time and never pass 15 minutes; the test job is fast', () => {
+  assert.deepEqual([1, 2, 3, 4, 5].map((a) => backoff('email', a)), [30, 60, 120, 240, 480]);
+  assert.equal(backoff('email', 20), 900);
+  assert.deepEqual([1, 2, 3, 4, 5].map((a) => backoff('test_fail', a)), [5, 10, 20, 40, 80]);
+});
+
+test('the made-to-fail test job is retried every time (Cloudflare moves it to jobs-dlq after the last)', async () => {
+  const [m] = await run('jobs', [msg({ id: ID, type: 'test_fail' }, 3)]);
+  assert.deepEqual(m.retried, { delaySeconds: 20 });
+  assert.equal(m.acked, false);
+  assert.deepEqual(sent, []);
+});
+
+test('a job that can never work goes straight to jobs-dlq with only its id, type and reason', async () => {
+  resendReply = () => new Response(JSON.stringify({ name: 'validation_error' }), { status: 422 });
+  const cases = [
+    msg(emailJob()),                                          // Resend refuses it
+    msg(emailJob({ to: 'not-an-address' })),                  // bad recipient
+    msg(emailJob({ template: 'nope' })),                      // unknown template
+    msg(emailJob({ data: {} })),                              // missing template value
+    msg({ id: ID, type: 'delete_everything' }),               // unknown job type
+    msg('just a string'),                                     // not a job at all
+  ];
+  await run('jobs', cases);
+  for (const m of cases) { assert.equal(m.acked, true); assert.equal(m.retried, null); }
+  assert.equal(dlq.length, cases.length);
+  for (const d of dlq) {
+    assert.deepEqual(Object.keys(d).sort(), ['id', 'permanent', 'reason', 'type']);
+    assert.doesNotMatch(JSON.stringify(d), /example\.com|Nia/);
+  }
+});
+
+test('email not set up (no key or sender) is permanent, not retried forever', async () => {
+  const [m] = await run('jobs', [msg(emailJob())], env({ RESEND_API_KEY: '' }));
+  assert.equal(m.acked, true);
+  assert.equal(dlq[0].reason, 'email is not set up');
+});
+
+test('a dead job becomes one alert email to ALERT_EMAIL, naming the job but not its contents', async () => {
+  const dead = msg(emailJob(), 6);                            // moved here by Cloudflare after the retries
+  await run('jobs-dlq', [dead]);
+  assert.equal(dead.acked, true);
+  assert.equal(sent.length, 1);
+  const e = sent[0].body;
+  assert.deepEqual(e.to, ['alerts@example.com']);
+  assert.equal(sent[0].headers['idempotency-key'], `job/alert-${ID}`);
+  assert.match(e.subject, /alert: a background job failed/);
+  assert.match(e.text, new RegExp(ID));
+  assert.match(e.text, /Job type: email/);
+  assert.match(e.text, /failed every retry/);
+  assert.doesNotMatch(e.text + e.html, /person@example\.com|Nia/);
+});
+
+test('a permanent failure alert carries its reason; Spanish alerts when ALERT_LANG is es', async () => {
+  await run('jobs-dlq', [msg({ id: ID, type: 'email', reason: 'bad recipient', permanent: true })], env({ ALERT_LANG: 'es' }));
+  assert.match(sent[0].body.subject, /Alerta/);
+  assert.match(sent[0].body.text, /Motivo: bad recipient/);
+});
+
+test('if the alert itself cannot be sent, it is retried (and logged)', async () => {
+  resendReply = () => new Response('{}', { status: 500 });
+  const [m] = await run('jobs-dlq', [msg({ id: ID, type: 'email' })]);
+  assert.equal(m.acked, false);
+  assert.deepEqual(m.retried, { delaySeconds: 60 });
+  assert.ok(logs.some((l) => JSON.parse(l).event === 'alert_failed'));
+});
+
+// ---------- S5: logs
+test('S5: logs hold the job id, type and status, never an address, a name or content', async () => {
+  resendReply = () => new Response('{}', { status: 500 });
+  await run('jobs', [msg(emailJob())]);
+  resendReply = () => new Response('{}', { status: 200 });
+  await run('jobs', [msg(emailJob({ lang: 'es' }))]);
+  await run('jobs', [msg(emailJob({ to: 'bad' }))]);
+  await run('jobs-dlq', [msg(emailJob(), 6)]);
+  assert.ok(logs.length >= 4);
+  const all = logs.join('\n');
+  assert.doesNotMatch(all, /@|Nia|test email|correo|re_test/);
+  for (const l of logs) {
+    const o = JSON.parse(l);
+    for (const k of Object.keys(o)) assert.ok(['event', 'job', 'type', 'attempt', 'delay', 'reason'].includes(k), k);
+  }
+});
+
+// ---------- cron and no web address
+test('the daily Cron Trigger adds one heartbeat job, and a heartbeat just succeeds', async () => {
+  await worker.scheduled({}, env());
+  assert.equal(queued.length, 1);
+  assert.equal(queued[0].type, 'heartbeat');
+  const [m] = await run('jobs', [msg(queued[0])]);
+  assert.equal(m.acked, true);
+  assert.deepEqual(sent, []);
+});
+
+test('there is no web interface: any request gets 404', async () => {
+  const r = await worker.fetch(new Request('https://x.example/anything', { method: 'POST' }), env());
+  assert.equal(r.status, 404);
+});

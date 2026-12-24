@@ -29,7 +29,7 @@ async function token(claims = {}, { key = good, header = {} } = {}) {
 }
 
 // ---- fakes
-let rpcCalls, assetCalls, limiterOk, dbReply, logs;
+let rpcCalls, assetCalls, limiterOk, testOk, jobs, dbReply, logs;
 const realFetch = globalThis.fetch;
 const realLog = console.log;
 function env(over = {}) {
@@ -37,13 +37,15 @@ function env(over = {}) {
     PUBLIC_URL: SITE, ACCESS_TEAM: TEAM, ACCESS_AUD: AUD, SUPABASE_URL: SB,
     SUPABASE_PUBLISHABLE_KEY: 'pk', ADMIN_EMAIL: 'admin-kit@example.com', ADMIN_PASSWORD: 'pw',
     ADMIN_LIMITER: { limit: async () => ({ success: limiterOk }) },
+    TEST_LIMITER: { limit: async () => ({ success: testOk }) },
+    JOBS: { send: async (b) => { jobs.push(b); } },
     ASSETS: { fetch: async (req) => { assetCalls.push(new URL(req.url).pathname); return new Response('<!doctype html>page', { headers: { 'content-type': 'text/html' } }); } },
     ...over,
   };
 }
 beforeEach(() => {
-  rpcCalls = []; assetCalls = []; limiterOk = true; logs = [];
-  dbReply = () => new Response(JSON.stringify({ me: { id: 'x', owner: true }, staff: [], roles: [], ai_tables: [] }), { status: 200 });
+  rpcCalls = []; assetCalls = []; limiterOk = true; testOk = true; jobs = []; logs = [];
+  dbReply = () => new Response(JSON.stringify({ me: { id: 'x', name: 'Olivia', owner: true }, staff: [], roles: [], ai_tables: [] }), { status: 200 });
   _resetKeyCache(); _resetTokenCache();
   console.log = (line) => logs.push(String(line));
   globalThis.fetch = async (input, init = {}) => {
@@ -290,4 +292,40 @@ test('API answers carry the API headers and no framing', async () => {
   assert.equal(r.headers.get('x-frame-options'), 'DENY');
   assert.equal(r.headers.get('cache-control'), 'no-store');
   assert.ok(r.headers.get('x-request-id'));
+});
+
+// ---------- 7. Step 5 test buttons (S4, S5 proofs)
+test('test email: queued only to the signed-in person, after the database says owner or admin', async () => {
+  const r = await run(post('/api/test/email', { lang: 'es', to: 'someone-else@example.com' }));
+  assert.equal(r.status, 200);
+  const j = await r.json();
+  assert.equal(j.queued, true);
+  assert.deepEqual(rpcCalls, [{ fn: 'admin_overview', body: { p_actor: 'owner@example.com' } }]);
+  assert.equal(jobs.length, 1);
+  assert.deepEqual({ ...jobs[0], id: 'x' }, { id: 'x', type: 'email', to: 'owner@example.com', template: 'test', lang: 'es', data: { name: 'Olivia' } });
+  assert.equal(jobs[0].id, j.job);
+});
+
+test('test failing job: queues one test_fail job with nothing else in it', async () => {
+  const r = await run(post('/api/test/fail', {}));
+  assert.equal(r.status, 200);
+  assert.deepEqual(Object.keys(jobs[0]).sort(), ['id', 'type']);
+  assert.equal(jobs[0].type, 'test_fail');
+});
+
+test('test buttons: refused for non-admins, other sites, bad input and over 3 a minute', async () => {
+  dbReply = () => new Response(JSON.stringify({ code: '42501', message: 'only an active owner or admin can use the admin kit' }), { status: 403 });
+  assert.equal((await run(post('/api/test/email', {}))).status, 403);
+  dbReply = () => new Response(JSON.stringify({ me: { id: 'x', name: 'O', owner: true } }), { status: 200 });
+  assert.equal((await run(post('/api/test/email', {}, { origin: 'https://evil.example.com' }))).status, 403);
+  assert.equal((await run(post('/api/test/email', { lang: 'fr' }))).status, 400);
+  assert.equal((await run(req('/api/test/fail'))).status, 404);          // GET is not a way in
+  testOk = false;
+  assert.equal((await run(post('/api/test/fail', {}))).status, 429);
+  assert.deepEqual(jobs, []);
+});
+
+test('test buttons: logs hold no email', async () => {
+  await run(post('/api/test/email', {}));
+  assert.doesNotMatch(logs.join('\n'), /@/);
 });

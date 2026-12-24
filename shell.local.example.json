@@ -4,5 +4,6 @@
   "supabaseUrl": "https://YOUR-PROJECT-REF.supabase.co",
   "accessOidcBase": "https://YOUR-TEAM.cloudflareaccess.com/cdn-cgi/access/sso/oidc/YOUR-CLIENT-ID",
   "toolsKvId": "SET-IN-STEP-5",
-  "adminAccessAud": "AUD-TAG-OF-THE-ADMIN-KIT-ACCESS-APP"
+  "adminAccessAud": "AUD-TAG-OF-THE-ADMIN-KIT-ACCESS-APP",
+  "mailFrom": "no-reply@mail.example.com"
 }

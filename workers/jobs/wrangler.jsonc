@@ -1,0 +1,28 @@
+// Jobs Worker settings, read by scripts/deploy.mjs (which adds the sender address from shell.local.json).
+// This Worker has NO web address: no route, no custom domain, no workers.dev, no previews.
+// It only wakes up for queue messages and one daily Cron Trigger, so nothing on the internet can call it.
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "jobs-worker",                // generic name, per the shell naming rule
+  "main": "src/index.js",
+  "compatibility_date": "2026-12-01",   // pins how the Cloudflare runtime behaves for this Worker
+  "workers_dev": false,                 // no public address at all
+  "preview_urls": false,
+  "vars": { "APP_NAME": "App" },        // shown in email text; an app sets its own name in its copy
+  "queues": {
+    // JOBS: the cron adds its daily job here. JOBS_DLQ: jobs that can never work go straight to the alert.
+    "producers": [
+      { "queue": "jobs", "binding": "JOBS" },
+      { "queue": "jobs-dlq", "binding": "JOBS_DLQ" }
+    ],
+    "consumers": [
+      // Work: up to 10 at a time; a failing job is retried 5 times with growing waits
+      // (set per message in src/index.js), then moved to jobs-dlq. Nothing is dropped silently (S4).
+      { "queue": "jobs", "max_batch_size": 10, "max_batch_timeout": 5, "max_retries": 5, "dead_letter_queue": "jobs-dlq" },
+      // Dead letters: each one becomes an alert email. If the alert itself can't be sent, retried 5 times.
+      { "queue": "jobs-dlq", "max_batch_size": 10, "max_batch_timeout": 5, "max_retries": 5 }
+    ]
+  },
+  // Once a day at 09:17 UTC (an odd minute avoids the busy top of the hour). Free plan: 5 per account.
+  "triggers": { "crons": ["17 9 * * *"] }
+}
