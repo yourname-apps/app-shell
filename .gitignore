@@ -28,3 +28,4 @@ workers/api/wrangler.generated.jsonc
 workers/ai-tools/wrangler.generated.jsonc
 workers/admin/wrangler.generated.jsonc
 workers/jobs/wrangler.generated.jsonc
+workers/app/wrangler.generated.jsonc

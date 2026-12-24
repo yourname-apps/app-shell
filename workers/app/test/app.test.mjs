@@ -1,0 +1,43 @@
+// Offline tests for the App Worker (customer pages). Run: npm run test:app
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import worker, { csp } from '../src/index.js';
+
+const env = {
+  API_ORIGIN: 'https://api.example.com', TURNSTILE_SITE_KEY: '0x4AAAAAAATEST',
+  ASSETS: { fetch: async (req) => new Response(`file:${new URL(req.url).pathname}`, { headers: { 'content-type': 'text/html' } }) },
+};
+const get = (path, method = 'GET') => worker.fetch(new Request(`https://app.example.com${path}`, { method }), env);
+
+test('every page path serves the one page file, never cached', async () => {
+  for (const p of ['/', '/signin', '/signup', '/forgot', '/account', '/auth/confirm']) {
+    const r = await get(p);
+    assert.equal(await r.text(), 'file:/index.html', p);
+    assert.equal(r.headers.get('cache-control'), 'no-store');
+  }
+  assert.equal(await (await get('/app.js')).text(), 'file:/app.js');
+});
+
+test('strict headers: own scripts + Turnstile only, talk only to itself and the API, no framing, no referrer', async () => {
+  const r = await get('/auth/confirm?token_hash=abc&type=recovery');
+  const c = r.headers.get('content-security-policy');
+  assert.equal(c, csp(env));
+  assert.match(c, /script-src 'self' https:\/\/challenges\.cloudflare\.com;/);
+  assert.match(c, /connect-src 'self' https:\/\/api\.example\.com;/);
+  assert.match(c, /frame-ancestors 'none'/);
+  assert.doesNotMatch(c, /unsafe-inline|unsafe-eval|\*/);
+  assert.equal(r.headers.get('referrer-policy'), 'no-referrer');          // the reset token never leaks
+  assert.equal(r.headers.get('x-frame-options'), 'DENY');
+  assert.equal(r.headers.get('x-content-type-options'), 'nosniff');
+  assert.match(r.headers.get('strict-transport-security'), /max-age=\d+/);
+});
+
+test('/config.json gives the page only public values', async () => {
+  const j = await (await get('/config.json')).json();
+  assert.deepEqual(j, { api: 'https://api.example.com', turnstile: '0x4AAAAAAATEST' });
+});
+
+test('only GET and HEAD', async () => {
+  assert.equal((await get('/', 'POST')).status, 405);
+  assert.equal((await get('/signin', 'DELETE')).status, 405);
+});

@@ -3,6 +3,8 @@
 //   GET     /health        -> "ok"
 //   OPTIONS /forms/sample  -> CORS preflight, only for the allowed sites
 //   POST    /forms/sample  -> checks below, then api.submit_sample_form through the Data API
+//   /auth/*                -> customer accounts (src/auth.js): sign-up, sign-in, 2-step, resets, my account
+//   POST    /hooks/send-email -> Supabase's signed Send Email hook (src/hook.js): our own emails via the jobs queue
 //   anything else          -> 404
 // Order of checks on the form (cheapest first): allowed site (CORS) -> method -> per-IP rate limit
 //   -> content type and size -> field validation -> Turnstile -> database.
@@ -10,11 +12,15 @@
 //   ALLOWED_ORIGINS (var, from shell.local.json) · SUPABASE_URL (var, from shell.local.json)
 //   TURNSTILE_SECRET, SUPABASE_PUBLISHABLE_KEY, SERVICE_EMAIL, SERVICE_PASSWORD (Worker secrets)
 //   FORM_LIMITER (rate-limit binding in wrangler.jsonc)
+//   Step 6: APP_ORIGIN (var) · SEND_EMAIL_HOOK_SECRET (Worker secret) · JOBS (queue) · AUTH_LIMITER, SIGNIN_LIMITER
 // Logs carry a request ID, the path, the status and a short reason. Never names, emails or messages (C4).
+
+import { handleAuth } from './auth.js';
+import { sendEmailHook } from './hook.js';
 
 const MAX_BODY_BYTES = 10_000;
 const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
-const BASE_HEADERS = {
+export const BASE_HEADERS = {
   'cache-control': 'no-store',                                        // nothing here may be cached
   'x-content-type-options': 'nosniff',                                // browsers must not guess types
   'referrer-policy': 'no-referrer',
@@ -24,7 +30,7 @@ const BASE_HEADERS = {
   'strict-transport-security': 'max-age=15552000; includeSubDomains',   // browsers use HTTPS only, 6 months
 };
 
-function json(status, body, extra, rid) {
+export function json(status, body, extra, rid) {
   return new Response(JSON.stringify(body), {
     status,
     headers: { ...BASE_HEADERS, 'content-type': 'application/json; charset=utf-8', 'x-request-id': rid, ...extra },
@@ -42,7 +48,7 @@ function validFields(b) {
 }
 
 // Turnstile: ask Cloudflare whether the token from the page is real, fresh and for our own site.
-async function turnstileOk(env, token, ip, allowedHosts) {
+export async function turnstileOk(env, token, ip, allowedHosts) {
   if (typeof token !== 'string' || token.length < 10 || token.length > 2048) return false;
   const form = new FormData();
   form.append('secret', env.TURNSTILE_SECRET);
@@ -58,7 +64,7 @@ async function turnstileOk(env, token, ip, allowedHosts) {
 let cached = { token: null, expires: 0 };
 export function _resetTokenCache() { cached = { token: null, expires: 0 }; }   // for tests only
 
-async function serviceToken(env) {
+export async function serviceToken(env) {
   const now = Date.now();
   if (cached.token && now < cached.expires - 60_000) return cached.token;
   const r = await fetch(`${env.SUPABASE_URL}/auth/v1/token?grant_type=password`, {
@@ -73,7 +79,7 @@ async function serviceToken(env) {
 }
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const rid = crypto.randomUUID();
     const url = new URL(request.url);
     const log = (status, reason) =>
@@ -83,6 +89,8 @@ export default {
       if (url.pathname === '/health' && request.method === 'GET') {
         return new Response('ok', { headers: { ...BASE_HEADERS, 'content-type': 'text/plain; charset=utf-8', 'x-request-id': rid } });
       }
+      if (url.pathname.startsWith('/auth/')) return await handleAuth(request, env, ctx, url.pathname, rid, log);
+      if (url.pathname === '/hooks/send-email') return await sendEmailHook(request, env, log);
       if (url.pathname !== '/forms/sample') { log(404, 'not_found'); return json(404, { error: 'not_found' }, {}, rid); }
 
       // 1. Only our own sites may use the form (CORS). No Origin header = not a browser on our site = refused.

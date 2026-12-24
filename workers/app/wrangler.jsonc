@@ -1,0 +1,13 @@
+// App Worker settings (customer pages on app.<domain>), read by scripts/deploy.mjs, which adds the
+// domain, the API address and the Turnstile site key from the git-ignored shell.local.json.
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "app-worker",                 // generic name, per the shell naming rule
+  "main": "src/index.js",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": false,                 // only on app.<domain>, behind the zone's firewall
+  "preview_urls": false,
+  // The pages' own files. run_worker_first: every answer passes through src/index.js, which adds
+  // the strict security headers (CSP and others) to each file.
+  "assets": { "directory": "./public", "binding": "ASSETS", "run_worker_first": true }
+}

@@ -21,6 +21,8 @@ Naming in the password manager: `<project> · <what>` (for example `<project> ·
 | Resend API key `jobs-worker` (sending only, one domain) | Password manager; Worker secret `RESEND_API_KEY` of the jobs Worker | Send email from mail.<domain> only; can't read emails or change settings | Jobs Worker | Yearly, or at once if leaked |
 | Resend API key `supabase-auth-smtp` (sending only, one domain) | Password manager; Supabase → Authentication → SMTP password | Send Supabase sign-in emails from mail.<domain> only | Supabase Auth | Yearly, or at once if leaked |
 | Alert address `ALERT_EMAIL` | Worker secret of the jobs Worker | Where dead-job alerts go (not a credential; kept out of the code) | Jobs Worker | When the owner changes |
+| Supabase Send Email hook secret (`v1,whsec_…`) | Password manager; Worker secret `SEND_EMAIL_HOOK_SECRET` of the API Worker; Supabase → Auth Hooks | Lets the API Worker prove an email request really came from Supabase | API Worker | When the hook is recreated, or at once if leaked |
+| Turnstile site key | `shell.local.json` (git-ignored), deployed as the var `TURNSTILE_SITE_KEY` of the App Worker | Not secret: shown to browsers for the bot check | App Worker | Only if the widget is recreated |
 | Admin kit Access AUD tag | `shell.local.json` (git-ignored), deployed as the var `ACCESS_AUD` | Not secret: names which Access app the admin kit trusts | Admin kit Worker | Only if the Access app is recreated |
 | AI tools Worker secrets (all) | Cloudflare (`npx wrangler secret list --name <worker>`) | See the rows above | AI tools Worker | With the key each one holds |
 | Turnstile secret | Cloudflare Turnstile; Worker secret `TURNSTILE_SECRET` | Verify form challenges | API Worker | Yearly |

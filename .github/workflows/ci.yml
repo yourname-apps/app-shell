@@ -1,11 +1,12 @@
 # CI: runs on every pull request and on every change to main.
-# Six checks, all REQUIRED before anything can merge (the repo ruleset):
+# Seven checks, all REQUIRED before anything can merge (the repo ruleset):
 #   secret-scan    : gitleaks scans the whole history for keys and passwords (R2)
 #   database-tests : builds a fresh database from the migrations and runs all pgTAP tests (R1, C1, C3, R5, S1-S3)
-#   worker-tests   : API Worker
+#   worker-tests   : API Worker (forms, and customer accounts: sessions, 2-step, resets, email hook; S9, S11)
 #   tools-tests    : AI tools Worker
 #   admin-tests    : admin kit Worker (Access token check, same-site writes, input checks; S6)
 #   jobs-tests     : jobs Worker (retries with growing waits, dead-letter alert, logs without addresses; S4, S5)
+#   app-tests      : App Worker (customer pages: strict headers, only public settings)
 name: CI
 
 on:
@@ -115,3 +116,15 @@ jobs:
           persist-credentials: false
       - name: Run the jobs Worker tests (Node's built-in test runner, nothing to install)
         run: npm run test:jobs
+
+  app-tests:
+    name: app-tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Run the App Worker tests (Node's built-in test runner, nothing to install)
+        run: npm run test:app

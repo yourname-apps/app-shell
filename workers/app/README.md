@@ -1,0 +1,24 @@
+# App Worker (customer pages)
+
+The customer pages on **app.&lt;domain&gt;** (always a subdomain: the main domain stays free for a
+business's marketing site, and its scripts never share an origin with the app). English and Spanish.
+
+Views: sign in, 2-step code, create account, check your email, forgot password, choose a new
+password (from the email link), and my account (name, language, 2-step on/off, change password,
+recent activity, sign out). It signs out after 30 minutes without activity.
+
+## Safety
+- No secrets and no database access. The pages call the API Worker (`/auth/*`), which keeps the
+  session in locked cookies (HttpOnly, Secure, SameSite=Strict) that page scripts can't read (S11).
+- Strict headers on every file: scripts only from this site and Cloudflare Turnstile; the pages may
+  only talk to this site and the API; no framing; no referrer (reset links carry a one-time token,
+  which the page also removes from the address bar right away).
+- Everything from the server is shown as plain text.
+
+## Layout
+- `src/index.js`: serves the files with the headers, and `/config.json` (API address + Turnstile site key, both public)
+- `public/`: `index.html`, `app.css`, `app.js`, `favicon.svg`
+- `test/app.test.mjs`: `npm run test:app`
+
+## Settings
+From `shell.local.json` via `scripts/deploy.mjs`: `domain` (gives `app.` and `api.` addresses) and `turnstileSiteKey`.

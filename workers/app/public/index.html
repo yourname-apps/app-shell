@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>App</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/app.css">
+<script src="/app.js" defer></script>
+</head>
+<body>
+<header class="bar">
+  <span class="brand"><img src="/favicon.svg" width="24" height="24" alt=""><span class="logo" data-i="app">App</span></span>
+  <span class="sp"></span>
+  <span class="lang" role="group" aria-label="Language"><button type="button" data-l="en" class="on">EN</button><button type="button" data-l="es">ES</button></span>
+</header>
+<main>
+  <div class="msg" id="msg" role="status" aria-live="polite" hidden></div>
+
+  <section class="card" id="v-loading"><p data-i="loading">Loading…</p></section>
+
+  <section class="card" id="v-signin" hidden>
+    <h1 data-i="signinTitle">Sign in</h1>
+    <form id="f-signin" novalidate>
+      <label for="si-email" data-i="email">Email</label><input id="si-email" type="email" autocomplete="username" maxlength="254" required>
+      <label for="si-pw" data-i="password">Password</label><input id="si-pw" type="password" autocomplete="current-password" maxlength="200" required>
+      <div class="ts" id="ts-signin"></div>
+      <div class="err" id="e-signin" aria-live="polite"></div>
+      <button class="btn" type="submit" data-i="signinBtn">Sign in</button>
+    </form>
+    <p class="links"><a href="/forgot" data-go="forgot" data-i="forgotLink">Forgot your password?</a> · <a href="/signup" data-go="signup" data-i="signupLink">Create an account</a></p>
+  </section>
+
+  <section class="card" id="v-signup" hidden>
+    <h1 data-i="signupTitle">Create your account</h1>
+    <form id="f-signup" novalidate>
+      <label for="su-name" data-i="name">Name</label><input id="su-name" autocomplete="name" maxlength="100" required>
+      <label for="su-email" data-i="email">Email</label><input id="su-email" type="email" autocomplete="email" maxlength="254" required>
+      <label for="su-pw" data-i="password">Password</label><input id="su-pw" type="password" autocomplete="new-password" maxlength="72" required>
+      <p class="hint" data-i="pwHint">At least 12 characters. A few words you’ll remember work well. Passwords found in data leaks are refused.</p>
+      <div class="ts" id="ts-signup"></div>
+      <div class="err" id="e-signup" aria-live="polite"></div>
+      <button class="btn" type="submit" data-i="signupBtn">Create account</button>
+    </form>
+    <p class="links"><a href="/signin" data-go="signin" data-i="haveAccount">I already have an account</a></p>
+  </section>
+
+  <section class="card" id="v-check" hidden>
+    <h1 data-i="checkTitle">Check your email</h1>
+    <p data-i="checkText">If this address can be used, we sent a link to it. Open it to continue. Check Spam if you don’t see it.</p>
+    <p class="links"><a href="/signin" data-go="signin" data-i="backSignin">Back to sign in</a></p>
+  </section>
+
+  <section class="card" id="v-forgot" hidden>
+    <h1 data-i="forgotTitle">Reset your password</h1>
+    <form id="f-forgot" novalidate>
+      <label for="fo-email" data-i="email">Email</label><input id="fo-email" type="email" autocomplete="email" maxlength="254" required>
+      <div class="ts" id="ts-forgot"></div>
+      <div class="err" id="e-forgot" aria-live="polite"></div>
+      <button class="btn" type="submit" data-i="sendLink">Send me a link</button>
+    </form>
+    <p class="links"><a href="/signin" data-go="signin" data-i="backSignin">Back to sign in</a></p>
+  </section>
+
+  <section class="card" id="v-reset" hidden>
+    <h1 data-i="resetTitle">Choose a new password</h1>
+    <form id="f-reset" novalidate>
+      <label for="re-pw" data-i="newPassword">New password</label><input id="re-pw" type="password" autocomplete="new-password" maxlength="72" required>
+      <label for="re-pw2" data-i="repeatPassword">Repeat it</label><input id="re-pw2" type="password" autocomplete="new-password" maxlength="72" required>
+      <div id="re-code-box" hidden><label for="re-code" data-i="code">6-digit code from your authenticator app</label><input id="re-code" inputmode="numeric" autocomplete="one-time-code" maxlength="6"></div>
+      <p class="hint" data-i="pwHint">At least 12 characters. A few words you’ll remember work well. Passwords found in data leaks are refused.</p>
+      <div class="err" id="e-reset" aria-live="polite"></div>
+      <button class="btn" type="submit" data-i="savePassword">Save the new password</button>
+    </form>
+  </section>
+
+  <section class="card" id="v-mfa" hidden>
+    <h1 data-i="mfaTitle">2-step sign-in</h1>
+    <form id="f-mfa" novalidate>
+      <label for="mf-code" data-i="code">6-digit code from your authenticator app</label><input id="mf-code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required>
+      <div class="err" id="e-mfa" aria-live="polite"></div>
+      <button class="btn" type="submit" data-i="verify">Verify</button>
+    </form>
+  </section>
+
+  <section id="v-account" hidden>
+    <div class="card">
+      <h1><span data-i="hello">Hello</span>, <span id="a-name"></span></h1>
+      <p class="hint" id="a-email"></p>
+      <form id="f-profile" novalidate>
+        <label for="pr-name" data-i="name">Name</label><input id="pr-name" maxlength="100" required>
+        <label for="pr-lang" data-i="language">Language</label><select id="pr-lang"><option value="en">English</option><option value="es">Español</option></select>
+        <div class="err" id="e-profile" aria-live="polite"></div>
+        <button class="btn ghost" type="submit" data-i="save">Save</button>
+      </form>
+    </div>
+    <div class="card">
+      <h2 data-i="mfaTitle">2-step sign-in</h2>
+      <p id="m-state"></p>
+      <div id="m-off" hidden>
+        <button class="btn ghost" type="button" id="m-start" data-i="mfaStart">Turn on with an authenticator app</button>
+        <div id="m-setup" hidden>
+          <p data-i="mfaScan">Scan this code with your authenticator app (or type the key below), then enter the 6-digit code it shows.</p>
+          <img id="m-qr" alt="QR code" width="180" height="180">
+          <p class="hint"><span data-i="mfaKey">Key:</span> <code id="m-secret"></code></p>
+          <label for="m-code1" data-i="code">6-digit code from your authenticator app</label><input id="m-code1" inputmode="numeric" autocomplete="one-time-code" maxlength="6">
+          <button class="btn" type="button" id="m-confirm" data-i="mfaConfirm">Turn on</button>
+        </div>
+      </div>
+      <div id="m-on" hidden>
+        <label for="m-code2" data-i="code">6-digit code from your authenticator app</label><input id="m-code2" inputmode="numeric" autocomplete="one-time-code" maxlength="6">
+        <button class="btn ghost" type="button" id="m-disable" data-i="mfaOff">Turn off</button>
+      </div>
+      <div class="err" id="e-mfa2" aria-live="polite"></div>
+    </div>
+    <div class="card">
+      <h2 data-i="changeTitle">Change password</h2>
+      <form id="f-change" novalidate>
+        <label for="ch-cur" data-i="currentPassword">Current password</label><input id="ch-cur" type="password" autocomplete="current-password" maxlength="200" required>
+        <label for="ch-new" data-i="newPassword">New password</label><input id="ch-new" type="password" autocomplete="new-password" maxlength="72" required>
+        <div class="err" id="e-change" aria-live="polite"></div>
+        <button class="btn ghost" type="submit" data-i="changeBtn">Change password</button>
+      </form>
+    </div>
+    <div class="card">
+      <h2 data-i="historyTitle">Recent activity</h2>
+      <ul class="hist" id="a-hist"></ul>
+    </div>
+    <p class="links"><button class="link" type="button" id="signout" data-i="signout">Sign out</button></p>
+  </section>
+</main>
+</body>
+</html>
