@@ -21,7 +21,7 @@
 //   POST /auth/members/update    { id, name, email?, birth_year? }           -> needs "manage"
 //   POST /auth/members/remove    { id }                                      -> needs "manage"
 //   GET  /auth/links                                                         -> my adult links and invites
-//   POST /auth/links/invite      { email, view, manage, pay }                -> always "invite sent"
+//   POST /auth/links/invite      { email, view, manage, pay }                -> "sent", or "no_account" (capped 10/day)
 //   POST /auth/links/respond     { id, accept }
 //   POST /auth/links/end         { id }
 //   POST /auth/export            { password, code? }                         -> my data as JSON, nothing stored
@@ -478,12 +478,14 @@ export async function handleAuth(request, env, ctx, path, rid, log) {
       const r = await serviceToken(env).then((t) => rpc(env, 'link_invite', t, { p_user: s.user, p_email: b.email.trim(),
         p_view: !!b.view, p_manage: !!b.manage, p_pay: !!b.pay }));
       if (!r.ok) { const [st, err] = dbError(r); return send(st, { error: err }, s.set, `invite_${err}`); }
+      // User decision (Dec 24): a typo is caught at once. Capped in the database at 10 a day per customer.
+      if (r.j && r.j.found === false) return send(404, { error: 'no_account' }, s.set, 'invite_no_account');
       const n = r.j && r.j.notify;
       if (n && n.email) {
         await env.JOBS.send({ id: crypto.randomUUID(), type: 'email', to: n.email, template: 'link_invite',
           lang: n.lang === 'es' ? 'es' : 'en', data: { name: n.name || '', inviter: n.inviter || 'Someone', link: `${env.APP_ORIGIN}/account` } });
       }
-      return send(200, { ok: true, sent: true }, s.set, 'invite');                // the same answer either way
+      return send(200, { ok: true, sent: true }, s.set, 'invite');
     }
     case '/auth/links/respond':
     case '/auth/links/end': {

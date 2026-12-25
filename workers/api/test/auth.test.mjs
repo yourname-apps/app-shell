@@ -120,7 +120,8 @@ function fakeSupabase(url, init) {
   if (p === '/rest/v1/rpc/link_respond' || p === '/rest/v1/rpc/link_end') { if (!active) return J({ code: '42501' }, 403); return J({ code: 'P0002' }, 404); }
   if (p === '/rest/v1/rpc/link_invite') { assert.equal(tok, 'svc-token'); db.rpc.push({ fn: 'link_invite', body });
     const t = db.users.find((x) => x.email === body.p_email.toLowerCase());
-    return J({ ok: true, notify: t ? { email: t.email, lang: db.profiles.get(t.id).lang, name: db.profiles.get(t.id).name, inviter: db.profiles.get(body.p_user).name } : null }); }
+    if (!t) return J({ ok: false, found: false, notify: null });
+    return J({ ok: true, found: true, notify: { email: t.email, lang: db.profiles.get(t.id).lang, name: db.profiles.get(t.id).name, inviter: db.profiles.get(body.p_user).name } }); }
   if (p === '/rest/v1/rpc/signup_attempt') { assert.equal(tok, 'svc-token');
     const t = db.users.find((x) => x.email === body.p_email); if (!t || db.noticed.has(t.id)) return J({ notify: null });
     db.noticed.add(t.id); return J({ notify: { lang: db.profiles.get(t.id).lang } }); }
@@ -495,12 +496,13 @@ test('members: add with checks; S8: someone else\'s member can\'t be changed or 
   assert.equal((await call('/auth/members', { method: 'GET' })).status, 401, 'signed out: nothing');
 });
 
-test('invites: always "invite sent"; an email only when the address has an account; the inviter comes from the session', async () => {
+test('invites: "sent" with an email to a real account; "no_account" for a typo; the inviter comes from the session', async () => {
   const j = await signedIn();
   addUser('ben@example.com', GOOD, { kind: 'customer', name: 'Ben', lang: 'en' });
   const a = await call('/auth/links/invite', { body: { email: 'Ben@example.com', view: true }, j });
   const b = await call('/auth/links/invite', { body: { email: 'nobody@example.com', view: true }, j });
-  assert.deepEqual(await a.json(), await b.json());
+  assert.equal(a.status, 200); assert.deepEqual(await a.json(), { ok: true, sent: true });
+  assert.equal(b.status, 404); assert.deepEqual(await b.json(), { error: 'no_account' });
   const sent = jobs.filter((x) => x.template === 'link_invite');
   assert.equal(sent.length, 1); assert.equal(sent[0].to, 'ben@example.com');
   assert.deepEqual(sent[0].data, { name: 'Ben', inviter: 'Ana', link: `${APP}/account` });
@@ -560,7 +562,7 @@ test('daily run: tells customers deleted after 30 days, reminds the owner with c
 test('step 7 logs hold no email, name or member details', async () => {
   const j = await signedIn();
   await call('/auth/members/add', { body: { name: 'Leo Secret', email: 'leo@example.com', birth_year: 2015 }, j });
-  await call('/auth/links/invite', { body: { email: 'friend@example.com', view: true }, j });
+  await call('/auth/links/invite', { body: { email: 'friend@example.com', view: true }, j });   // no account: logged as a reason only
   await call('/auth/export', { body: { password: GOOD }, j });
   assert.ok(logs.every((l) => !/leo|Leo|friend@|ana@|Secret/.test(l)), logs.join('\n'));
 });
