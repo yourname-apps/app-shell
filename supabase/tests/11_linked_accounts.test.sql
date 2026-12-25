@@ -3,7 +3,7 @@
 --      archive (name + email); an export holds no one else's data.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(40);
+select plan(42);
 
 do $$ declare f regprocedure; begin for f in select p.oid::regprocedure from pg_proc p join pg_depend d on d.classid = 'pg_proc'::regclass and d.objid = p.oid and d.deptype = 'e' join pg_extension e on e.oid = d.refobjid and e.extname = 'pgtap' loop execute format('grant execute on function %s to authenticated, app_public, app_admin', f); end loop; end $$;
 grant usage on schema extensions to authenticated, app_public, app_admin;
@@ -54,8 +54,8 @@ reset role;
 set local role app_public;
 select is(api.link_invite('aaaaaaaa-0000-4000-8000-0000000000a1', 'BEN@example.com', true, false, false) -> 'notify' ->> 'email',
   'ben@example.com', 'an invite to an existing customer tells the Worker whom to email');
-select is(api.link_invite('aaaaaaaa-0000-4000-8000-0000000000a1', 'nobody@example.com', true, false, false) -> 'notify',
-  'null'::jsonb, 'an invite to an unknown address emails no one');
+select is(api.link_invite('aaaaaaaa-0000-4000-8000-0000000000a1', 'nobody@example.com', true, false, false) ->> 'found',
+  'false', 'an invite to an unknown address says "no account" (user decision: catch typos)');
 select throws_ok($$ select api.link_invite('aaaaaaaa-0000-4000-8000-0000000000a1', 'cy@example.com', false, false, false) $$,
   '22023', null, 'an invite must allow something');
 
@@ -63,8 +63,20 @@ reset role;
 set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"aaaaaaaa-0000-4000-8000-0000000000a1","role":"authenticated"}', true);
 select is((select count(*)::int from jsonb_array_elements(api.my_links()) x
-            where x ->> 'direction' = 'out' and x ->> 'status' = 'pending' and x ->> 'name' is null), 2,
-  'both invites look the same to the inviter (no name), so they don''t reveal who has an account');
+            where x ->> 'direction' = 'out' and x ->> 'status' = 'pending'), 1,
+  'only the invite to a real account exists; "no account" creates nothing');
+
+-- The daily cap: after 10 "no account" answers, every invite is refused (found or not), so it can't be used to keep checking
+reset role;
+set local role app_public;
+select api.link_invite('aaaaaaaa-0000-4000-8000-0000000000a1', 'miss' || g || '@example.com', true, false, false) from generate_series(2, 10) g;
+select throws_ok($$ select api.link_invite('aaaaaaaa-0000-4000-8000-0000000000a1', 'miss11@example.com', true, false, false) $$,
+  '54000', null, 'the 11th "no account" lookup of the day is refused');
+select throws_ok($$ select api.link_invite('aaaaaaaa-0000-4000-8000-0000000000a1', 'cy@example.com', true, false, false) $$,
+  '54000', null, 'after the cap, an invite to a real account is refused too (the answer reveals nothing)');
+reset role;
+update app_private.customer_profiles set invite_misses = 0 where user_id = 'aaaaaaaa-0000-4000-8000-0000000000a1';   -- next day
+set local role authenticated;
 
 -- ===== Ben answers =====
 select set_config('request.jwt.claims', '{"sub":"bbbbbbbb-0000-4000-8000-0000000000b2","role":"authenticated"}', true);

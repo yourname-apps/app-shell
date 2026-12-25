@@ -25,7 +25,7 @@
       edit: 'Edit', remove: 'Remove', noMembers: 'No one yet.', born: 'born',
       linksTitle: 'Linked accounts', linksHint: 'Link with another adult. It starts only when they accept, allows only what you choose, and either of you can end it.',
       inviteEmail: 'Their email', rView: 'view', rManage: 'manage', rPay: 'pay', sendInvite: 'Send invite', noLinks: 'No linked accounts.',
-      inviteSent: 'Invite sent. If that address has an account, they’ll get an email and can accept it within 7 days.',
+      inviteSent: 'Invite sent. They’ll get an email and can accept it within 7 days.',
       invitePending: 'Invite sent · waiting', expires: 'expires', invitedYou: 'wants to link with you', canYou: 'can', youCan: 'you can',
       accept: 'Accept', decline: 'Decline', end: 'End link', cancelInvite: 'Cancel', needRight: 'Choose at least one: view, manage or pay.',
       dataTitle: 'My data', dataHint: 'Download everything we keep about you and the people you look after, or ask to delete your account. Both need your password.',
@@ -46,7 +46,8 @@
         code_wrong: 'That code didn’t work. Try the newest code.', mfa_required: 'Enter the code from your authenticator app too.',
         current_wrong: 'The current password is wrong.', signed_out: 'Please sign in again.', invalid_fields: 'Please check the fields.',
         mfa_already_on: '2-step sign-in is already on.', account_locked: 'This account is locked: a request to delete it is being checked.',
-        not_allowed: 'You can’t do that.', not_found: 'That is no longer there.', too_many: 'You reached the limit for this.', network: 'Could not reach the server. Check your connection.', other: 'Something went wrong. Please try again.' },
+        not_allowed: 'You can’t do that.', not_found: 'That is no longer there.', too_many: 'You reached the limit for this. Try again tomorrow.',
+        no_account: 'There’s no account with that email. Check the spelling.', network: 'Could not reach the server. Check your connection.', other: 'Something went wrong. Please try again.' },
     },
     es: {
       app: 'App', loading: 'Cargando…', email: 'Correo', password: 'Contraseña', name: 'Nombre', language: 'Idioma',
@@ -67,7 +68,7 @@
       edit: 'Editar', remove: 'Quitar', noMembers: 'Todavía nadie.', born: 'nació en',
       linksTitle: 'Cuentas vinculadas', linksHint: 'Vincúlate con otro adulto. Empieza solo cuando acepta, permite solo lo que elijas y cualquiera de los dos puede terminarlo.',
       inviteEmail: 'Su correo', rView: 'ver', rManage: 'administrar', rPay: 'pagar', sendInvite: 'Enviar invitación', noLinks: 'No hay cuentas vinculadas.',
-      inviteSent: 'Invitación enviada. Si esa dirección tiene una cuenta, recibirá un correo y podrá aceptarla en 7 días.',
+      inviteSent: 'Invitación enviada. Recibirá un correo y podrá aceptarla en 7 días.',
       invitePending: 'Invitación enviada · esperando', expires: 'caduca', invitedYou: 'quiere vincularse contigo', canYou: 'puede', youCan: 'tú puedes',
       accept: 'Aceptar', decline: 'Rechazar', end: 'Terminar vínculo', cancelInvite: 'Cancelar', needRight: 'Elige al menos uno: ver, administrar o pagar.',
       dataTitle: 'Mis datos', dataHint: 'Descarga todo lo que guardamos sobre ti y las personas a tu cargo, o pide eliminar tu cuenta. Ambas cosas necesitan tu contraseña.',
@@ -88,7 +89,8 @@
         code_wrong: 'Ese código no funcionó. Usa el más reciente.', mfa_required: 'Escribe también el código de tu app de autenticación.',
         current_wrong: 'La contraseña actual no es correcta.', signed_out: 'Inicia sesión otra vez.', invalid_fields: 'Revisa los campos.',
         mfa_already_on: 'La verificación en 2 pasos ya está activa.', account_locked: 'Esta cuenta está bloqueada: se está revisando una solicitud para eliminarla.',
-        not_allowed: 'No puedes hacer eso.', not_found: 'Eso ya no existe.', too_many: 'Llegaste al límite para esto.', network: 'No se pudo conectar con el servidor. Revisa tu conexión.', other: 'Algo salió mal. Inténtalo otra vez.' },
+        not_allowed: 'No puedes hacer eso.', not_found: 'Eso ya no existe.', too_many: 'Llegaste al límite para esto. Inténtalo mañana.',
+        no_account: 'No hay ninguna cuenta con ese correo. Revisa cómo está escrito.', network: 'No se pudo conectar con el servidor. Revisa tu conexión.', other: 'Algo salió mal. Inténtalo otra vez.' },
     },
   };
 

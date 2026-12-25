@@ -29,8 +29,9 @@ Listed here by name only, never their values. None yet.
 ## Linked accounts and my data (Phase 7 step 7)
 - Members (people with no login, such as a child): `/auth/members`, `/auth/members/add|update|remove`.
   The database shows and changes only members the customer has an active link to (S8).
-- Adult links: `/auth/links`, `/auth/links/invite|respond|end`. An invite always answers "sent";
-  only an address that has an account gets an email, so the page never reveals who is a customer.
+- Adult links: `/auth/links`, `/auth/links/invite|respond|end`. An invite to an address with no account
+  answers `no_account` so a typo is caught; the database caps this at 10 such answers per customer per
+  day, after which every invite is refused until the next day (accepted risk on S9).
   A link starts only when the invited adult accepts; either side can end it at once.
 - `/auth/export`: password (+ 2-step code) → the customer's own data and their members' as JSON,
   straight to the browser. Nothing is stored or emailed (S10).
