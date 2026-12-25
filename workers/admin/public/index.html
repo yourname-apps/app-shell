@@ -18,6 +18,7 @@
     <button class="tab on" role="tab" aria-selected="true" data-t="people" data-i="people">People</button>
     <button class="tab" role="tab" aria-selected="false" data-t="roles" data-i="roles">Roles</button>
     <button class="tab" role="tab" aria-selected="false" data-t="activity" data-i="activity">AI activity</button>
+    <button class="tab" role="tab" aria-selected="false" data-t="deletes" data-i="deletes">Delete requests</button>
   </nav>
   <span class="sp"></span>
   <span class="me"><span class="dot" aria-hidden="true"></span><span id="me">…</span></span>
@@ -71,6 +72,14 @@
     <div class="row"><button class="btn ghost" id="refresh" type="button" data-i="refresh">Refresh</button></div>
     <div class="panel"><table><thead><tr><th data-i="when">When</th><th data-i="who">Who</th><th data-i="what">What</th><th data-i="res">Result</th></tr></thead>
     <tbody id="actRows"></tbody></table></div>
+  </section>
+  <section id="deletes" hidden>
+    <div class="note"><span aria-hidden="true">⏳</span> <span data-i="delNote">A request locks the account at once. Restore is possible only in the first 3 days; Delete only after them. Requests left 30 days are deleted automatically.</span></div>
+    <div class="panel"><table><thead><tr><th data-i="who">Who</th><th data-i="asked">Asked</th><th data-i="auto">Auto-delete</th><th></th></tr></thead>
+    <tbody id="delRows"></tbody></table></div>
+    <div class="lbl" data-i="archiveTitle">Deleted (name and email only, kept 2 years; admins only)</div>
+    <div class="panel"><table><thead><tr><th data-i="who">Who</th><th data-i="deletedOn">Deleted</th><th data-i="purge">Forgotten on</th></tr></thead>
+    <tbody id="arcRows"></tbody></table></div>
   </section>
 </main>
 <div class="toast" id="toast" aria-live="polite" aria-atomic="true"></div>

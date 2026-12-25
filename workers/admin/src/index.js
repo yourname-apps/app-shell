@@ -79,6 +79,20 @@ export const ACTIONS = {
     fn: 'admin_grant',
     params: (b) => ({ p_role: b.role, p_table: b.table, p_read: b.read, p_add: b.add, p_edit: b.edit, p_delete: b.delete }),
   },
+  // Step 7: delete requests. The database enforces the windows (restore only in the first 3 days,
+  // delete only after them); the customer is told by email either way.
+  '/api/deletes/restore': {
+    check: (b) => Number.isInteger(b.id) && b.id > 0,
+    fn: 'admin_delete_restore', params: (b) => ({ p_id: b.id }),
+    after: (env, d) => d && d.email && { type: 'email', to: d.email, template: 'account_restored', lang: d.lang === 'es' ? 'es' : 'en',
+      data: { name: d.name || '', link: `${env.APP_ORIGIN}/signin` } },
+  },
+  '/api/deletes/delete': {
+    check: (b) => Number.isInteger(b.id) && b.id > 0,
+    fn: 'admin_delete_now', params: (b) => ({ p_id: b.id }),
+    after: (env, d) => d && d.email && { type: 'email', to: d.email, template: 'account_deleted', lang: d.lang === 'es' ? 'es' : 'en',
+      data: { name: d.name || '' } },
+  },
 };
 
 /** A write must come from our own page: same Origin, a same-origin fetch, JSON. */
@@ -115,6 +129,7 @@ async function api(request, env, email, path, rid, log) {
 
   if (request.method === 'GET') {
     if (path === '/api/overview') return fromDb(await adminCall(env, 'admin_overview', { p_actor: email }), 'overview');
+    if (path === '/api/deletes') return fromDb(await adminCall(env, 'admin_delete_requests', { p_actor: email }), 'deletes');
     if (path === '/api/activity') {
       const n = Number(new URL(request.url).searchParams.get('limit') || 50);
       const limit = Number.isInteger(n) ? Math.min(Math.max(n, 1), 200) : 50;
@@ -138,7 +153,13 @@ async function api(request, env, email, path, rid, log) {
     return reply(429, { error: 'too many requests, wait a minute' }, 'test_rate_limit');
   }
   if (isTest) return fromDb(await testJob(env, email, path, body), path === '/api/test/email' ? 'test_email' : 'test_fail');
-  return fromDb(await adminCall(env, action.fn, { p_actor: email, ...action.params(body) }), action.fn);
+  const res = await adminCall(env, action.fn, { p_actor: email, ...action.params(body) });
+  if (res.ok && action.after) {
+    const job = action.after(env, res.data);
+    if (job) await env.JOBS.send({ id: crypto.randomUUID(), ...job });
+    return reply(200, { ok: true }, action.fn);                  // the customer's details stay out of the answer
+  }
+  return fromDb(res, action.fn);
 }
 
 export default {

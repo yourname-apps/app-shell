@@ -30,6 +30,12 @@ which AI tool on which table, and whether it was refused). English or Spanish.
   (its team address), `adminAccessAud`.
 - Worker secrets: `SUPABASE_PUBLISHABLE_KEY`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`.
 
+## Delete requests (Phase 7 step 7)
+Tab "Delete requests": each request locks the customer's account at once. **Restore** works only in the
+first 3 days, **Delete now** only after them (the database refuses otherwise); the customer is emailed
+either way. Requests left 30 days are deleted by the API Worker's daily run. Below: the archive of
+deleted customers (name and email only, admins only, forgotten after 2 years). Setting: `APP_ORIGIN` (var).
+
 ## Remember
 Adding or removing a person here does not change Cloudflare Access: also add or remove their email
 in the Access rule group (`staff` or `staff-admins`).

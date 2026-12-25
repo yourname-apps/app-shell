@@ -84,6 +84,13 @@
     </form>
   </section>
 
+  <section class="card" id="v-locked" hidden>
+    <h1 data-i="lockedTitle">Your account is locked</h1>
+    <p data-i="lockedText">We received your request to delete your account. The admin is checking this request.</p>
+    <p><span data-i="lockedRestore">You have 3 days to restore your account. Contact the admin to recover it:</span> <a id="lk-contact" href="#"></a></p>
+    <p class="links"><a href="/signin" data-go="signin" data-i="backSignin">Back to sign in</a></p>
+  </section>
+
   <section id="v-account" hidden>
     <div class="card">
       <h1><span data-i="hello">Hello</span>, <span id="a-name"></span></h1>
@@ -122,6 +129,43 @@
         <div class="err" id="e-change" aria-live="polite"></div>
         <button class="btn ghost" type="submit" data-i="changeBtn">Change password</button>
       </form>
+    </div>
+    <div class="card">
+      <h2 data-i="membersTitle">People I look after</h2>
+      <p class="hint" data-i="membersHint">For example a child: people with no sign-in of their own.</p>
+      <ul class="rows" id="mem-list"></ul>
+      <form id="f-member" novalidate>
+        <input type="hidden" id="me-id">
+        <label for="me-name" data-i="name">Name</label><input id="me-name" maxlength="100" required>
+        <label for="me-email" data-i="emailOptional">Email (optional)</label><input id="me-email" type="email" maxlength="254">
+        <label for="me-year" data-i="birthYear">Birth year (optional)</label><input id="me-year" inputmode="numeric" maxlength="4">
+        <div class="err" id="e-member" aria-live="polite"></div>
+        <button class="btn ghost" type="submit" id="me-save" data-i="addMember">Add</button>
+        <button class="link" type="button" id="me-cancel" data-i="cancel" hidden>Cancel</button>
+      </form>
+    </div>
+    <div class="card">
+      <h2 data-i="linksTitle">Linked accounts</h2>
+      <p class="hint" data-i="linksHint">Link with another adult. It starts only when they accept, allows only what you choose, and either of you can end it.</p>
+      <ul class="rows" id="link-list"></ul>
+      <form id="f-invite" novalidate>
+        <label for="in-email" data-i="inviteEmail">Their email</label><input id="in-email" type="email" maxlength="254" required>
+        <p class="checks"><label><input type="checkbox" id="in-view" checked> <span data-i="rView">view</span></label>
+          <label><input type="checkbox" id="in-manage"> <span data-i="rManage">manage</span></label>
+          <label><input type="checkbox" id="in-pay"> <span data-i="rPay">pay</span></label></p>
+        <div class="err" id="e-invite" aria-live="polite"></div>
+        <button class="btn ghost" type="submit" data-i="sendInvite">Send invite</button>
+      </form>
+    </div>
+    <div class="card">
+      <h2 data-i="dataTitle">My data</h2>
+      <p class="hint" data-i="dataHint">Download everything we keep about you and the people you look after, or ask to delete your account. Both need your password.</p>
+      <label for="dt-pw" data-i="password">Password</label><input id="dt-pw" type="password" autocomplete="current-password" maxlength="200">
+      <div id="dt-code-box" hidden><label for="dt-code" data-i="code">6-digit code from your authenticator app</label><input id="dt-code" inputmode="numeric" autocomplete="one-time-code" maxlength="6"></div>
+      <div class="err" id="e-data" aria-live="polite"></div>
+      <button class="btn ghost" type="button" id="dt-export" data-i="download">Download my data</button>
+      <p class="checks danger"><label><input type="checkbox" id="dt-sure"> <span data-i="deleteSure">I understand: my account is locked at once, the admin deletes it after checking, and I have 3 days to restore it.</span></label></p>
+      <button class="btn danger" type="button" id="dt-delete" data-i="deleteBtn">Delete my account</button>
     </div>
     <div class="card">
       <h2 data-i="historyTitle">Recent activity</h2>

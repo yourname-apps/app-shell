@@ -53,7 +53,7 @@ function fakeSupabase(url, init) {
     return J(issue(db.users.find((x) => x.id === r.user), r.aal));
   }
   if (p === '/auth/v1/signup') {
-    if (db.users.some((x) => x.email === body.email)) return J({ id: 'fake-obfuscated' });
+    if (db.users.some((x) => x.email === body.email)) return J({ id: 'fake-obfuscated', identities: [] });   // what Supabase sends for a taken address
     const user = addUser(body.email, body.password, body.data, false);
     db.verify.set(`h${user.id.slice(0, 8)}confirm`, { user: user.id, type: 'email' });
     return J(view(user));
@@ -103,10 +103,33 @@ function fakeSupabase(url, init) {
   }
   if (p === '/rest/v1/rpc/customer_event') { assert.equal(tok, 'svc-token'); db.events.push(body); return new Response(null, { status: 204 }); }
   if (p === '/rest/v1/rpc/me') { if (!me) return J({ code: '42501' }, 401); const pr = db.profiles.get(me.id);
-    return J({ id: me.id, name: pr.name, lang: pr.lang, history: db.events.filter((e) => e.p_user === me.id) }); }
+    return J({ id: me.id, name: pr.name, lang: pr.lang, status: pr.status || 'active', history: db.events.filter((e) => e.p_user === me.id) }); }
   if (p === '/rest/v1/rpc/me_update') { if (!me) return J({}, 401); const pr = db.profiles.get(me.id);
     if (body.p_lang && !['en', 'es'].includes(body.p_lang)) return J({ code: '22023' }, 400);
     Object.assign(pr, body.p_name ? { name: body.p_name } : {}, body.p_lang ? { lang: body.p_lang } : {}); return J({ id: me.id, ...pr }); }
+  // ---- step 7 (the database itself is tested by pgTAP; here only what the Worker sends and does)
+  const active = me && (db.profiles.get(me.id).status || 'active') === 'active';
+  if (p === '/rest/v1/rpc/my_members') { if (!active) return J({ code: '42501' }, 403); return J(db.members.filter((m) => m.holder === me.id)); }
+  if (p === '/rest/v1/rpc/member_add') { if (!active) return J({ code: '42501' }, 403);
+    const m = { id: '22222222-0000-4000-8000-00000000000' + db.members.length, holder: me.id, name: body.p_name, email: body.p_email, birth_year: body.p_birth_year };
+    db.members.push(m); db.rpc.push({ fn: 'member_add', body }); return J(m); }
+  if (p === '/rest/v1/rpc/member_update' || p === '/rest/v1/rpc/member_remove') {
+    const m = db.members.find((x) => x.id === body.p_id && me && x.holder === me.id);
+    if (!active || !m) return J({ code: '42501' }, 403); return J({ id: m.id }); }
+  if (p === '/rest/v1/rpc/my_links') { if (!active) return J({ code: '42501' }, 403); return J([]); }
+  if (p === '/rest/v1/rpc/link_respond' || p === '/rest/v1/rpc/link_end') { if (!active) return J({ code: '42501' }, 403); return J({ code: 'P0002' }, 404); }
+  if (p === '/rest/v1/rpc/link_invite') { assert.equal(tok, 'svc-token'); db.rpc.push({ fn: 'link_invite', body });
+    const t = db.users.find((x) => x.email === body.p_email.toLowerCase());
+    return J({ ok: true, notify: t ? { email: t.email, lang: db.profiles.get(t.id).lang, name: db.profiles.get(t.id).name, inviter: db.profiles.get(body.p_user).name } : null }); }
+  if (p === '/rest/v1/rpc/signup_attempt') { assert.equal(tok, 'svc-token');
+    const t = db.users.find((x) => x.email === body.p_email); if (!t || db.noticed.has(t.id)) return J({ notify: null });
+    db.noticed.add(t.id); return J({ notify: { lang: db.profiles.get(t.id).lang } }); }
+  if (p === '/rest/v1/rpc/my_export') { if (!active) return J({ code: '42501' }, 403);
+    return J({ account: { id: me.id, email: me.email, name: db.profiles.get(me.id).name }, members: db.members.filter((m) => m.holder === me.id), links: [], history: [] }); }
+  if (p === '/rest/v1/rpc/request_delete') { if (!active) return J({ code: '42501' }, 403);
+    db.profiles.get(me.id).status = 'locked'; return J({ ok: true, restore_until: '2026-12-28T00:00:00Z' }); }
+  if (p === '/rest/v1/rpc/daily_maintenance') { assert.equal(tok, 'svc-token');
+    return J({ invites_ended: 1, overdue: db.overdue, auto_deleted: 1, archive_purged: 0, tell: [{ name: 'Gone', email: 'gone@example.com', lang: 'es' }] }); }
   return J({ error: 'unexpected ' + p }, 500);
 }
 
@@ -125,7 +148,8 @@ function env(over = {}) {
 const ctx = { waitUntil() {} };
 
 beforeEach(() => {
-  db = { users: [], profiles: new Map(), tokens: new Map(), refresh: new Map(), verify: new Map(), events: [], logouts: [] };
+  db = { users: [], profiles: new Map(), tokens: new Map(), refresh: new Map(), verify: new Map(), events: [], logouts: [],
+    members: [], rpc: [], noticed: new Set(), overdue: 2 };
   calls = []; logs = []; jobs = []; turnstile = true; hibpDown = false; limits = { auth: true, signin: true };
   _resetTokenCache();
   globalThis.fetch = async (url, init = {}) => {
@@ -437,4 +461,106 @@ test('hook: no email for staff or service accounts; unused email types are refus
   assert.equal((await hook(magic.raw, magic.headers)).status, 400);
   assert.deepEqual(jobs, []);
   assert.doesNotMatch(logs.join('\n'), /@|fakefake/);
+});
+
+// ================================================================ step 7 (S8, S10)
+const T = { turnstile: 'x'.repeat(20) };
+
+test('taken email at sign-up: the page gets the usual answer; only the owner gets an email, once an hour', async () => {
+  addUser('ana@example.com', GOOD, { kind: 'customer', name: 'Ana', lang: 'es' });
+  const a = await call('/auth/signup', { body: { email: 'ana@example.com', password: GOOD, name: 'Someone', ...T } });
+  const b = await call('/auth/signup', { body: { email: 'new@example.com', password: GOOD, name: 'New', ...T } });
+  assert.equal(a.status, 200); assert.equal(b.status, 200);
+  assert.deepEqual(await a.json(), await b.json());                        // nothing tells them apart
+  const notice = jobs.filter((x) => x.template === 'signup_attempt');
+  assert.equal(notice.length, 1); assert.equal(notice[0].to, 'ana@example.com'); assert.equal(notice[0].lang, 'es');
+  assert.equal(notice[0].data.link, `${APP}/signin`);
+  await call('/auth/signup', { body: { email: 'ana@example.com', password: GOOD, name: 'Again', ...T } });
+  assert.equal(jobs.filter((x) => x.template === 'signup_attempt').length, 1, 'at most one an hour (the database decides)');
+});
+
+test('members: add with checks; S8: someone else\'s member can\'t be changed or removed', async () => {
+  const j = await signedIn();
+  for (const bad of [{ name: '' }, { name: 'Leo', email: 'not-an-email' }, { name: 'Leo', birth_year: 1800 }, { name: 'Leo', birth_year: '2015' }]) {
+    assert.equal((await call('/auth/members/add', { body: bad, j })).status, 400, JSON.stringify(bad));
+  }
+  const r = await call('/auth/members/add', { body: { name: 'Leo', email: 'leo@example.com', birth_year: 2015 }, j });
+  assert.equal(r.status, 200);
+  const list = await (await call('/auth/members', { method: 'GET', j })).json();
+  assert.equal(list.items.length, 1);
+  const k = await signedIn('ben@example.com');
+  assert.equal((await (await call('/auth/members', { method: 'GET', j: k })).json()).items.length, 0);
+  assert.equal((await call('/auth/members/update', { body: { id: list.items[0].id, name: 'x' }, j: k })).status, 403);
+  assert.equal((await call('/auth/members/remove', { body: { id: list.items[0].id }, j: k })).status, 403);
+  assert.equal((await call('/auth/members', { method: 'GET' })).status, 401, 'signed out: nothing');
+});
+
+test('invites: always "invite sent"; an email only when the address has an account; the inviter comes from the session', async () => {
+  const j = await signedIn();
+  addUser('ben@example.com', GOOD, { kind: 'customer', name: 'Ben', lang: 'en' });
+  const a = await call('/auth/links/invite', { body: { email: 'Ben@example.com', view: true }, j });
+  const b = await call('/auth/links/invite', { body: { email: 'nobody@example.com', view: true }, j });
+  assert.deepEqual(await a.json(), await b.json());
+  const sent = jobs.filter((x) => x.template === 'link_invite');
+  assert.equal(sent.length, 1); assert.equal(sent[0].to, 'ben@example.com');
+  assert.deepEqual(sent[0].data, { name: 'Ben', inviter: 'Ana', link: `${APP}/account` });
+  assert.equal(db.rpc.find((x) => x.fn === 'link_invite').body.p_user, db.users[0].id, 'p_user is the signed-in customer, never from the page');
+  assert.equal((await call('/auth/links/invite', { body: { email: 'ben@example.com' }, j })).status, 400, 'an invite must allow something');
+  assert.equal((await call('/auth/links/invite', { body: { email: 'ben@example.com', view: 'yes' }, j })).status, 400);
+  assert.equal((await call('/auth/links/respond', { body: { id: 'nope', accept: true }, j })).status, 400);
+  assert.equal((await call('/auth/links/end', { body: { id: '33333333-0000-4000-8000-000000000000' }, j })).status, 404);
+});
+
+test('S10 download: needs the password (and the 2-step code when on); nothing is stored or emailed', async () => {
+  const j = await signedIn();
+  assert.equal((await call('/auth/export', { body: {}, j })).status, 401);
+  assert.equal((await call('/auth/export', { body: { password: 'wrong password!!' }, j })).status, 401);
+  const r = await call('/auth/export', { body: { password: GOOD }, j });
+  assert.equal(r.status, 200);
+  assert.equal((await r.json()).account.email, 'ana@example.com');
+  assert.equal(r.headers.get('cache-control'), 'no-store');
+  assert.equal(jobs.length, 0, 'nothing emailed');
+  db.users[0].factors.push({ id: '11111111-2222-4333-8444-555555555555', factor_type: 'totp', status: 'verified' });
+  assert.equal((await (await call('/auth/export', { body: { password: GOOD }, j })).json()).error, 'mfa_required');
+  assert.equal((await call('/auth/export', { body: { password: GOOD, code: '000000' }, j })).status, 401);
+  assert.equal((await call('/auth/export', { body: { password: GOOD, code: '123456' }, j })).status, 200);
+});
+
+test('S10 delete: locked at once, every session ends, the customer gets the "admin is checking" email; a locked account can\'t sign in', async () => {
+  const j = await signedIn();
+  assert.equal((await call('/auth/delete', { body: { password: 'wrong password!!' }, j })).status, 401);
+  assert.equal(db.profiles.get(db.users[0].id).status || 'active', 'active', 'a wrong password changes nothing');
+  const r = await call('/auth/delete', { body: { password: GOOD }, j });
+  assert.equal(r.status, 200);
+  assert.equal((await r.json()).locked, true);
+  assert.equal(db.profiles.get(db.users[0].id).status, 'locked');
+  assert.ok(db.logouts.includes('global'), 'every session everywhere ends');
+  assert.equal(j.size, 0, 'the cookies are cleared');
+  const mail = jobs.find((x) => x.template === 'delete_requested');
+  assert.equal(mail.to, 'ana@example.com');
+  const again = await call('/auth/signin', { body: { email: 'ana@example.com', password: GOOD, ...T }, j: jar() });
+  assert.equal(again.status, 403);
+  assert.equal((await again.json()).error, 'account_locked');
+  assert.equal(again.headers.getSetCookie().filter((c) => !/Max-Age=0/.test(c)).length, 0, 'no session for a locked account');
+});
+
+test('daily run: tells customers deleted after 30 days, reminds the owner with counts only', async () => {
+  await worker.scheduled({}, env(), ctx);
+  const del = jobs.find((x) => x.template === 'account_deleted');
+  assert.equal(del.to, 'gone@example.com'); assert.equal(del.lang, 'es');
+  const own = jobs.find((x) => x.type === 'owner_email');
+  assert.equal(own.template, 'owner_delete_reminder'); assert.deepEqual(own.data, { count: 2 });
+  assert.equal(own.to, undefined, 'the owner address is the jobs Worker\'s secret, never here');
+  assert.ok(logs.every((l) => !/gone@example|Gone/.test(l)), 'logs hold counts only');
+  db.overdue = 0; jobs = [];
+  await worker.scheduled({}, env(), ctx);
+  assert.equal(jobs.filter((x) => x.type === 'owner_email').length, 0, 'no reminder when nothing waits');
+});
+
+test('step 7 logs hold no email, name or member details', async () => {
+  const j = await signedIn();
+  await call('/auth/members/add', { body: { name: 'Leo Secret', email: 'leo@example.com', birth_year: 2015 }, j });
+  await call('/auth/links/invite', { body: { email: 'friend@example.com', view: true }, j });
+  await call('/auth/export', { body: { password: GOOD }, j });
+  assert.ok(logs.every((l) => !/leo|Leo|friend@|ana@|Secret/.test(l)), logs.join('\n'));
 });

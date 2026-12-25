@@ -3,7 +3,8 @@
 import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import worker, { backoff } from '../src/index.js';
-import { render, TEMPLATES } from '../src/templates.js';
+import { render, TEMPLATES, TemplateError } from '../src/templates.js';
+import { HANDLERS, PermanentError } from '../src/handlers.js';
 
 const ID = '11111111-2222-4333-8444-555555555555';
 const TO = 'person@example.com';
@@ -72,9 +73,33 @@ test('every template has English and Spanish and only uses the values it declare
     for (const l of ['en', 'es']) {
       assert.ok(t[l] && t[l].subject && t[l].body, `${name} ${l}`);
       const used = new Set([...(t[l].subject + t[l].body).matchAll(/\{\{(\w+)\}\}/g)].map((x) => x[1]));
-      for (const k of used) assert.ok(k === 'app' || t.vars.includes(k), `${name} ${l} uses ${k}`);
+      for (const k of used) assert.ok(k === 'app' || k === 'contact' || t.vars.includes(k), `${name} ${l} uses ${k}`);
     }
   }
+});
+
+// ---------- Step 7: language tag, support contact, owner emails
+test('every email says its language (so mail apps don\'t offer to translate it)', () => {
+  assert.match(render('mfa_changed', 'es', { name: 'Ana', state: 'activó' }, 'App').html, /^<!doctype html><html lang="es">/);
+  assert.match(render('mfa_changed', 'en', { name: 'Ana', state: 'on' }, 'App').html, /^<!doctype html><html lang="en">/);
+});
+
+test('the delete emails name the support contact; without one set they are refused, never sent half-filled', () => {
+  const m = render('delete_requested', 'es', { name: 'Ana' }, 'App', 'help@example.com');
+  assert.match(m.text, /3 días/);
+  assert.match(m.text, /help@example\.com/);
+  assert.throws(() => render('delete_requested', 'en', { name: 'Ana' }, 'App'), TemplateError);
+  assert.throws(() => render('delete_requested', 'en', { name: 'Ana' }, 'App', 'not an address'), TemplateError);
+});
+
+test('owner emails go only to ALERT_EMAIL and only from owner templates', async () => {
+  const sent = [];
+  globalThis.fetch = async (url, init) => { sent.push(JSON.parse(init.body)); return new Response('{}', { status: 200 }); };
+  const env = { MAIL_FROM: 'no-reply@mail.example.com', RESEND_API_KEY: 'k', ALERT_EMAIL: 'owner@example.com', APP_NAME: 'App' };
+  await HANDLERS.owner_email(env, { id: 'j1', to: 'someone@else.com', template: 'owner_delete_reminder', data: { count: 2 } });
+  assert.deepEqual(sent[0].to, ['owner@example.com']);
+  assert.doesNotMatch(JSON.stringify(sent[0]), /someone@else/);
+  await assert.rejects(() => HANDLERS.owner_email(env, { id: 'j2', template: 'test', data: { name: 'x' } }), PermanentError);
 });
 
 // ---------- S4: retries with growing waits, then the dead-letter queue, then an alert

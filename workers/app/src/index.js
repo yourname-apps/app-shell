@@ -7,7 +7,7 @@
 //  - the pages may only talk to this site and the API; no framing; no referrer (reset links carry a
 //    one-time token in the address, which must never leak to another site);
 //  - images only from this site and data: (the 2-step QR code is a data: image from the API).
-// Settings: API_ORIGIN, TURNSTILE_SITE_KEY (vars, from shell.local.json via scripts/deploy.mjs). ASSETS.
+// Settings: API_ORIGIN, TURNSTILE_SITE_KEY, SUPPORT_EMAIL (vars, from shell.local.json via scripts/deploy.mjs). ASSETS.
 
 export function csp(env) {
   return ["default-src 'none'", "script-src 'self' https://challenges.cloudflare.com", 'frame-src https://challenges.cloudflare.com',
@@ -32,7 +32,7 @@ export default {
       return new Response('method not allowed', { status: 405, headers: { ...headers, allow: 'GET, HEAD', 'cache-control': 'no-store' } });
     }
     if (url.pathname === '/config.json') {
-      return new Response(JSON.stringify({ api: env.API_ORIGIN, turnstile: env.TURNSTILE_SITE_KEY }), {
+      return new Response(JSON.stringify({ api: env.API_ORIGIN, turnstile: env.TURNSTILE_SITE_KEY, support: env.SUPPORT_EMAIL || null }), {
         headers: { ...headers, 'content-type': 'application/json', 'cache-control': 'no-store' } });
     }
     // Every page is the same small file; the script shows the right view. Ask the file host for "/"

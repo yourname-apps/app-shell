@@ -329,3 +329,31 @@ test('test buttons: logs hold no email', async () => {
   await run(post('/api/test/email', {}));
   assert.doesNotMatch(logs.join('\n'), /@/);
 });
+
+// ---------- Step 7: delete requests
+test('delete requests: list; restore and delete go to the database with the signed-in admin, and tell the customer', async () => {
+  const e = env({ APP_ORIGIN: 'https://app.example.com' });
+  dbReply = () => new Response(JSON.stringify({ requests: [], archive: [] }), { status: 200 });
+  assert.equal((await run(req('/api/deletes'), e)).status, 200);
+  assert.deepEqual(rpcCalls.at(-1), { fn: 'admin_delete_requests', body: { p_actor: 'owner@example.com' } });
+  dbReply = () => new Response(JSON.stringify({ name: 'Ana', email: 'ana@example.com', lang: 'es' }), { status: 200 });
+  const r = await run(post('/api/deletes/restore', { id: 7 }), e);
+  assert.equal(r.status, 200);
+  assert.deepEqual(await r.json(), { ok: true }, 'the customer\'s details stay out of the answer');
+  assert.deepEqual(rpcCalls.at(-1), { fn: 'admin_delete_restore', body: { p_actor: 'owner@example.com', p_id: 7 } });
+  assert.equal(jobs.at(-1).template, 'account_restored');
+  assert.equal(jobs.at(-1).to, 'ana@example.com');
+  assert.equal(jobs.at(-1).data.link, 'https://app.example.com/signin');
+  await run(post('/api/deletes/delete', { id: 7 }), e);
+  assert.equal(jobs.at(-1).template, 'account_deleted');
+  assert.ok(logs.every((l) => !/ana@example|Ana/.test(l)), 'logs hold no customer details');
+});
+
+test('delete requests: bad ids, other sites and database refusals send nothing', async () => {
+  const e = env({ APP_ORIGIN: 'https://app.example.com' });
+  for (const id of ['7', -1, 0, 1.5, null]) assert.equal((await run(post('/api/deletes/delete', { id }), e)).status, 400);
+  assert.equal((await run(post('/api/deletes/delete', { id: 7 }, { origin: 'https://evil.example.com' }), e)).status, 403);
+  dbReply = () => new Response(JSON.stringify({ code: '22023', message: 'the 3-day restore window is still open' }), { status: 400 });
+  assert.equal((await run(post('/api/deletes/delete', { id: 7 }), e)).status, 400);
+  assert.equal(jobs.length, 0);
+});

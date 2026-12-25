@@ -17,7 +17,7 @@ export async function sendEmail(env, { id, to, template, lang, data }) {
   if (!isEmail(to)) throw new PermanentError('bad recipient');
   if (!env.MAIL_FROM || !env.RESEND_API_KEY) throw new PermanentError('email is not set up');
   let msg;
-  try { msg = render(template, lang, data, env.APP_NAME); } catch (e) {
+  try { msg = render(template, lang, data, env.APP_NAME, env.SUPPORT_EMAIL); } catch (e) {
     if (e instanceof TemplateError) throw new PermanentError('bad template input');
     throw e;
   }
@@ -43,9 +43,17 @@ export async function sendEmail(env, { id, to, template, lang, data }) {
   throw new PermanentError(`email service refused (${r.status})`);
 }
 
+const OWNER_TEMPLATES = new Set(['owner_delete_reminder']);
+
 export const HANDLERS = {
   // An email to one person, from a template.
   email: (env, job) => sendEmail(env, job),
+  // An email to the owner (ALERT_EMAIL), from the owner templates only. The sender never knows
+  // the owner's address: it stays a jobs Worker secret.
+  owner_email: async (env, job) => {
+    if (!OWNER_TEMPLATES.has(job.template)) throw new PermanentError('not an owner template');
+    return sendEmail(env, { ...job, to: env.ALERT_EMAIL, lang: env.ALERT_LANG || 'en' });
+  },
   // The daily Cron Trigger's job: proves the queue and its consumer are alive. Does nothing else.
   heartbeat: async () => {},
   // Made to fail (the admin kit's "Run a job that fails" button): every attempt fails, so it shows

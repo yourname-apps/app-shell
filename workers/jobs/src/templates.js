@@ -45,6 +45,54 @@ export const TEMPLATES = {
     es: { subject: '{{app}}: la verificación en 2 pasos se {{state}}',
           body: 'Hola {{name}}:\n\nLa verificación en 2 pasos (app de autenticación) se {{state}} en tu cuenta de {{app}}.\n\nSi no fuiste tú, restablece tu contraseña ahora con "¿Olvidaste tu contraseña?" en la página de inicio de sesión.' },
   },
+  // Step 7. {{contact}} is the app's support address (SUPPORT_EMAIL), filled in by the jobs Worker.
+  // Someone signed up with an address that already has an account. The page gave the usual answer,
+  // so only the owner of the address learns about it, here.
+  signup_attempt: {
+    vars: ['link'],
+    en: { subject: '{{app}}: someone tried to sign up with your address',
+          body: 'Hi,\n\nSomeone just tried to create a {{app}} account with this email address, but you already have one.\n\nIf it was you, sign in here (or use "Forgot password"):\n\n{{link}}\n\nIf it wasn\'t you, you can ignore this email: nothing changed on your account.' },
+    es: { subject: '{{app}}: alguien intentó registrarse con tu correo',
+          body: 'Hola:\n\nAlguien acaba de intentar crear una cuenta de {{app}} con este correo, pero ya tienes una.\n\nSi fuiste tú, inicia sesión aquí (o usa "¿Olvidaste tu contraseña?"):\n\n{{link}}\n\nSi no fuiste tú, puedes ignorar este correo: tu cuenta no cambió.' },
+  },
+  // Another customer invited this customer to link accounts.
+  link_invite: {
+    vars: ['name', 'inviter', 'link'],
+    en: { subject: '{{app}}: {{inviter}} wants to link accounts with you',
+          body: 'Hi {{name}},\n\n{{inviter}} invited you to link your {{app}} accounts. To see what the link would allow and accept or decline it, sign in and open your account:\n\n{{link}}\n\nThe invite expires in 7 days. If you don\'t know this person, decline it or just ignore this email.' },
+    es: { subject: '{{app}}: {{inviter}} quiere vincular su cuenta con la tuya',
+          body: 'Hola {{name}}:\n\n{{inviter}} te invitó a vincular sus cuentas de {{app}}. Para ver qué permitiría el vínculo y aceptarlo o rechazarlo, inicia sesión y abre tu cuenta:\n\n{{link}}\n\nLa invitación caduca en 7 días. Si no conoces a esta persona, recházala o ignora este correo.' },
+  },
+  // Delete my account: the request, a restore by the admin, and the final delete.
+  delete_requested: {
+    vars: ['name'],
+    en: { subject: '{{app}}: we received your request to delete your account',
+          body: 'Hi {{name}},\n\nWe received your request to delete your {{app}} account. Your account is locked and you were signed out everywhere.\n\nThe admin is checking this request. You have 3 days to restore your account: to do that, contact the admin at {{contact}}.\n\nIf you didn\'t ask for this, contact the admin right away at {{contact}}.' },
+    es: { subject: '{{app}}: recibimos tu solicitud para eliminar tu cuenta',
+          body: 'Hola {{name}}:\n\nRecibimos tu solicitud para eliminar tu cuenta de {{app}}. Tu cuenta está bloqueada y se cerró la sesión en todos tus dispositivos.\n\nEl administrador está revisando esta solicitud. Tienes 3 días para restablecer tu cuenta: para hacerlo, comunícate con el administrador en {{contact}}.\n\nSi no pediste esto, comunícate de inmediato con el administrador en {{contact}}.' },
+  },
+  account_restored: {
+    vars: ['name', 'link'],
+    en: { subject: '{{app}}: your account was restored',
+          body: 'Hi {{name}},\n\nYour {{app}} account was restored and is no longer going to be deleted. You can sign in again:\n\n{{link}}' },
+    es: { subject: '{{app}}: tu cuenta fue restablecida',
+          body: 'Hola {{name}}:\n\nTu cuenta de {{app}} fue restablecida y ya no se eliminará. Puedes volver a iniciar sesión:\n\n{{link}}' },
+  },
+  account_deleted: {
+    vars: ['name'],
+    en: { subject: '{{app}}: your account was deleted',
+          body: 'Hi {{name}},\n\nYour {{app}} account and its data were deleted. Only your name and email address are kept, for at most 2 years, in a record only the admin can see.\n\nQuestions? Contact the admin at {{contact}}.' },
+    es: { subject: '{{app}}: tu cuenta fue eliminada',
+          body: 'Hola {{name}}:\n\nTu cuenta de {{app}} y sus datos fueron eliminados. Solo se guardan tu nombre y tu correo, durante 2 años como máximo, en un registro que solo ve el administrador.\n\n¿Preguntas? Comunícate con el administrador en {{contact}}.' },
+  },
+  // To the owner (ALERT_EMAIL) from the API Worker's daily run. Counts only, never names.
+  owner_delete_reminder: {
+    vars: ['count'],
+    en: { subject: '{{app}}: {{count}} account deletion request(s) waiting',
+          body: '{{count}} request(s) to delete an account have waited 7 days or more.\n\nOpen the admin kit → Delete requests to delete them (or restore one, if the customer contacted you in time). Requests left 30 days are deleted automatically.' },
+    es: { subject: '{{app}}: {{count}} solicitud(es) de eliminar cuenta pendientes',
+          body: '{{count}} solicitud(es) para eliminar una cuenta llevan 7 días o más esperando.\n\nAbre el kit de administración → Solicitudes de eliminación para eliminarlas (o restablecer una, si el cliente te contactó a tiempo). Las solicitudes con 30 días se eliminan automáticamente.' },
+  },
   // Sent to ALERT_EMAIL when a job failed every retry (S4). Names the job, never its contents.
   alert_job_failed: {
     vars: ['job', 'type', 'reason', 'at'],
@@ -72,11 +120,12 @@ function fill(text, values, escape) {
 }
 
 /** Build { subject, text, html } for a template, language and values. Throws TemplateError on bad input. */
-export function render(name, lang, data, appName) {
+export function render(name, lang, data, appName, contact) {
   const t = Object.prototype.hasOwnProperty.call(TEMPLATES, name) ? TEMPLATES[name] : null;
   if (!t) throw new TemplateError('unknown template');
   const l = lang === 'es' ? 'es' : 'en';
   const values = { app: appName || 'App' };
+  if (typeof contact === 'string' && /^[^@\s<>"]+@[^@\s<>"]+\.[^@\s<>"]+$/.test(contact)) values.contact = contact;
   for (const k of t.vars) {
     const v = data && data[k];
     if (typeof v !== 'string' && typeof v !== 'number') throw new TemplateError(`missing value ${k}`);
@@ -85,7 +134,8 @@ export function render(name, lang, data, appName) {
   }
   const subject = fill(t[l].subject, values, false).replace(/[\r\n]+/g, ' ').slice(0, 200);
   const text = fill(t[l].body, values, false);
-  const html = '<!doctype html><html><body style="font-family:Arial,sans-serif;font-size:15px;line-height:1.5;color:#111">'
+  // lang tells mail apps which language the email is in (so they don't offer to translate it)
+  const html = `<!doctype html><html lang="${l}"><body style="font-family:Arial,sans-serif;font-size:15px;line-height:1.5;color:#111">`
     + fill(t[l].body, values, true).split('\n\n').map((p) => `<p>${p.replace(/\n/g, '<br>')}</p>`).join('')
     + '</body></html>';
   return { subject, text, html };

@@ -6,6 +6,10 @@
 //   /auth/*                -> customer accounts (src/auth.js): sign-up, sign-in, 2-step, resets, my account
 //   POST    /hooks/send-email -> Supabase's signed Send Email hook (src/hook.js): our own emails via the jobs queue
 //   anything else          -> 404
+// Step 7: a daily run (Cron Trigger "41 10 * * *") calls api.daily_maintenance as the service account:
+//   invites older than 7 days end, delete requests left 30 days are deleted (the customer gets an email),
+//   the archive forgets entries past 2 years, and the owner gets a reminder (counts only) when requests
+//   have waited 7 days or more.
 // Order of checks on the form (cheapest first): allowed site (CORS) -> method -> per-IP rate limit
 //   -> content type and size -> field validation -> Turnstile -> database.
 // Settings come from the environment, never from the code:
@@ -139,6 +143,30 @@ export default {
     } catch {
       log(500, 'exception');   // the error text is not logged: it could contain form input
       return json(500, { error: 'internal' }, {}, rid);
+    }
+  },
+
+  async scheduled(event, env, ctx) {
+    const rid = crypto.randomUUID();
+    const log = (reason, extra = {}) => console.log(JSON.stringify({ rid, event: 'daily', reason, ...extra }));
+    try {
+      const token = await serviceToken(env);
+      const r = await fetch(`${env.SUPABASE_URL}/rest/v1/rpc/daily_maintenance`, { method: 'POST',
+        headers: { apikey: env.SUPABASE_PUBLISHABLE_KEY, authorization: `Bearer ${token}`, 'content-type': 'application/json' }, body: '{}' });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) { log('db_refused', { status: r.status }); throw new Error('daily run refused'); }
+      for (const t of Array.isArray(d.tell) ? d.tell : []) {             // automatic deletes: tell each customer
+        if (t && t.email) await env.JOBS.send({ id: crypto.randomUUID(), type: 'email', to: t.email, template: 'account_deleted',
+          lang: t.lang === 'es' ? 'es' : 'en', data: { name: t.name || '' } });
+      }
+      if (Number(d.overdue) > 0) {                                       // the owner: counts only, no names
+        await env.JOBS.send({ id: crypto.randomUUID(), type: 'owner_email', template: 'owner_delete_reminder',
+          data: { count: Number(d.overdue) } });
+      }
+      log('done', { invites_ended: d.invites_ended, overdue: d.overdue, auto_deleted: d.auto_deleted, archive_purged: d.archive_purged });
+    } catch (e) {
+      log('failed');
+      throw e;                                                           // a failed run shows as failed in Cloudflare
     }
   },
 };

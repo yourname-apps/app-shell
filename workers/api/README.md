@@ -25,3 +25,20 @@ Listed here by name only, never their values. None yet.
   with links to app.<domain>, put on the jobs queue. Wrong or old signatures are refused.
 - Extra settings: `APP_ORIGIN` (var), `SEND_EMAIL_HOOK_SECRET` (secret), `JOBS` (queue),
   `AUTH_LIMITER` and `SIGNIN_LIMITER` (rate limits).
+
+## Linked accounts and my data (Phase 7 step 7)
+- Members (people with no login, such as a child): `/auth/members`, `/auth/members/add|update|remove`.
+  The database shows and changes only members the customer has an active link to (S8).
+- Adult links: `/auth/links`, `/auth/links/invite|respond|end`. An invite always answers "sent";
+  only an address that has an account gets an email, so the page never reveals who is a customer.
+  A link starts only when the invited adult accepts; either side can end it at once.
+- `/auth/export`: password (+ 2-step code) → the customer's own data and their members' as JSON,
+  straight to the browser. Nothing is stored or emailed (S10).
+- `/auth/delete`: password (+ 2-step code) → the account is locked and every session ends; an
+  admin restores (first 3 days) or deletes (after them) in the admin kit (S10).
+- A sign-up with a taken address gets the usual answer; the owner of the address gets one email
+  ("someone tried to sign up"), at most one an hour.
+- Daily run (Cron Trigger `41 10 * * *`, `scheduled`): ends invites older than 7 days, deletes
+  requests left 30 days (and emails those customers), clears archive entries older than 2 years,
+  and emails the owner a count of requests waiting 7 days or more.
+- New paths must also be added to the edge allow-list: see `docs/edge-rules.md`.

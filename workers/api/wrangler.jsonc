@@ -15,5 +15,7 @@
     { "name": "SIGNIN_LIMITER", "namespace_id": "1006", "simple": { "limit": 5, "period": 60 } }
   ],
   // Step 6: the Send Email hook puts our own emails on the jobs queue; the jobs Worker sends them.
-  "queues": { "producers": [ { "queue": "jobs", "binding": "JOBS" } ] }
+  "queues": { "producers": [ { "queue": "jobs", "binding": "JOBS" } ] },
+  // Step 7: one daily run (10:41 UTC) for invites, delete requests and the archive (src/index.js scheduled).
+  "triggers": { "crons": ["41 10 * * *"] }
 }

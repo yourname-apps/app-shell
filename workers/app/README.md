@@ -21,4 +21,10 @@ recent activity, sign out). It signs out after 30 minutes without activity.
 - `test/app.test.mjs`: `npm run test:app`
 
 ## Settings
-From `shell.local.json` via `scripts/deploy.mjs`: `domain` (gives `app.` and `api.` addresses) and `turnstileSiteKey`.
+From `shell.local.json` via `scripts/deploy.mjs`: `domain` (gives `app.` and `api.` addresses), `turnstileSiteKey` and
+`supportEmail` (shown on the locked-account page after a delete request).
+
+## Step 7 additions
+My account also has: People I look after (members), Linked accounts (invite, accept, end), and My data
+(download as `my-data.json`, delete my account). After a delete request, or when a locked account signs
+in, the page shows "the admin is checking this request; 3 days to restore" with the support address.
