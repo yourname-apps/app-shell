@@ -15,6 +15,17 @@
 //   POST /auth/mfa/enroll                                                    -> QR code + secret for an authenticator app
 //   POST /auth/mfa/enroll/verify { factor_id, code }                         -> 2-step on
 //   POST /auth/mfa/disable       { code }                                    -> 2-step off
+// Step 7 (S8, S10):
+//   GET  /auth/members                                                       -> members I look after
+//   POST /auth/members/add       { name, email?, birth_year? }
+//   POST /auth/members/update    { id, name, email?, birth_year? }           -> needs "manage"
+//   POST /auth/members/remove    { id }                                      -> needs "manage"
+//   GET  /auth/links                                                         -> my adult links and invites
+//   POST /auth/links/invite      { email, view, manage, pay }                -> always "invite sent"
+//   POST /auth/links/respond     { id, accept }
+//   POST /auth/links/end         { id }
+//   POST /auth/export            { password, code? }                         -> my data as JSON, nothing stored
+//   POST /auth/delete            { password, code? }                         -> locked at once; an admin decides
 //
 // Sessions (S11) live in locked cookies on api.<domain> only: HttpOnly (page scripts can't read them),
 // Secure, SameSite=Strict, __Host- (no other subdomain can set or read them).
@@ -84,6 +95,16 @@ async function passCode(env, token, factorId, code) {
   return v.ok && v.j.access_token ? v.j : null;
 }
 
+// A database refusal, as an answer the page understands (never the database's own words).
+function dbError(r) {
+  const code = r.j && r.j.code;
+  if (code === '42501') return [403, 'not_allowed'];
+  if (code === 'P0002') return [404, 'not_found'];
+  if (code === '22023' || r.status === 400) return [400, 'invalid_fields'];
+  if (code === '54000') return [429, 'too_many'];
+  return [502, 'upstream'];
+}
+
 // ---------------------------------------------------------------- the router
 export async function handleAuth(request, env, ctx, path, rid, log) {
   const origin = request.headers.get('origin');
@@ -147,10 +168,22 @@ export async function handleAuth(request, env, ctx, path, rid, log) {
     if (!s) return send(401, { error: 'signed_out' }, SESSION_CLEAR, 'signed_out');
     const me = await rpc(env, 'me', s.access);
     if (!me.ok) return send(me.status === 401 ? 401 : 403, { error: 'signed_out' }, SESSION_CLEAR, 'me_refused');
+    if (me.j.status === 'locked') {                       // a delete request is waiting: no more sessions
+      await sb(env, '/auth/v1/logout?scope=global', { token: s.access });
+      return send(403, { error: 'account_locked' }, ALL_CLEAR, 'locked');
+    }
     const { user, factor } = await verifiedTotp(env, s.access);
     const cl = claims(s.access);
     return send(200, { ...me.j, email: user ? user.email : null, mfa: !!factor,
       token_lifetime: Number(cl.exp) - Number(cl.iat) || null }, s.set, 'me');
+  }
+  // GET /auth/members, GET /auth/links (S8: the database returns only what my links allow)
+  if ((path === '/auth/members' || path === '/auth/links') && request.method === 'GET') {
+    const s = await session();
+    if (!s) return send(401, { error: 'signed_out' }, SESSION_CLEAR, 'signed_out');
+    const r = await rpc(env, path === '/auth/members' ? 'my_members' : 'my_links', s.access);
+    if (!r.ok) { const [st, err] = dbError(r); return send(st, { error: err }, s.set, `list_${err}`); }
+    return send(200, { items: r.j }, s.set, path === '/auth/members' ? 'members' : 'links');
   }
   if (request.method !== 'POST') return send(405, { error: 'method_not_allowed' }, [], 'method');
 
@@ -170,6 +203,36 @@ export async function handleAuth(request, env, ctx, path, rid, log) {
     return null;
   };
   const pwError = (code) => send(code === 'check_unavailable' ? 503 : 400, { error: code }, [], code);
+  // Prove it's really the customer (download and delete): the password again, and the 2-step code
+  // when 2-step is on. Returns null when it passed, or the error code to answer with.
+  const reauth = async (s) => {
+    if (typeof b.password !== 'string' || !b.password || b.password.length > 200) return 'current_wrong';
+    const u = await sb(env, '/auth/v1/user', { method: 'GET', token: s.access });
+    if (!u.ok || !u.j.email) return 'signed_out';
+    const check = await sb(env, '/auth/v1/token?grant_type=password', { body: { email: u.j.email, password: b.password } });
+    if (!check.ok || !check.j.access_token) return 'current_wrong';
+    let made = check.j.access_token;
+    const factor = (u.j.factors || []).find((x) => x.factor_type === 'totp' && x.status === 'verified');
+    let failed = null;
+    if (factor) {
+      if (!isCode(b.code)) failed = 'mfa_required';
+      else {
+        const v = await passCode(env, made, factor.id, b.code);
+        if (!v) failed = 'code_wrong'; else made = v.access_token;
+      }
+    }
+    await sb(env, '/auth/v1/logout?scope=local', { token: made });          // the check made a session: end it
+    return failed;
+  };
+  const isRight = (v) => v === true || v === false || v === undefined;
+  const memberFields = () => {
+    if (typeof b.name !== 'string' || !b.name.trim() || b.name.length > 100) return null;
+    if (b.email !== undefined && b.email !== null && b.email !== '' && !isEmail(b.email)) return null;
+    if (b.birth_year !== undefined && b.birth_year !== null && b.birth_year !== ''
+        && !(Number.isInteger(b.birth_year) && b.birth_year >= 1900 && b.birth_year <= 2100)) return null;
+    return { p_name: b.name.trim(), p_email: b.email ? String(b.email).trim() : null,
+             p_birth_year: Number.isInteger(b.birth_year) ? b.birth_year : null };
+  };
 
   switch (path) {
     case '/auth/signup': {
@@ -184,6 +247,17 @@ export async function handleAuth(request, env, ctx, path, rid, log) {
       if (r.status === 422 && r.j.error_code === 'weak_password') return send(400, { error: 'password_leaked' }, [], 'weak_password');
       if (!r.ok && r.status !== 422) return send(502, { error: 'upstream' }, [], `signup_${r.status}`);
       await event(r.j && r.j.id, 'signup', r.ok);
+      // The address already has a confirmed account: Supabase answers as usual but with no identities.
+      // The page gets the same answer; only the owner of the address gets an email (at most one an hour).
+      if (r.ok && r.j && Array.isArray(r.j.identities) && r.j.identities.length === 0) {
+        const email = b.email.trim().toLowerCase();
+        const p = serviceToken(env).then((t) => rpc(env, 'signup_attempt', t, { p_email: email })).then(async (n) => {
+          const notify = n.ok && n.j && n.j.notify;
+          if (notify) await env.JOBS.send({ id: crypto.randomUUID(), type: 'email', to: email, template: 'signup_attempt',
+            lang: notify.lang === 'es' ? 'es' : 'en', data: { link: `${env.APP_ORIGIN}/signin` } });
+        }).catch(() => console.log(JSON.stringify({ rid, event: 'signup_notice_failed' })));
+        if (ctx && ctx.waitUntil) ctx.waitUntil(p); else await p;
+      }
       return send(200, { ok: true, check_email: true }, [], 'signup');        // same answer if the email is taken
     }
 
@@ -215,6 +289,12 @@ export async function handleAuth(request, env, ctx, path, rid, log) {
       if (!user.user_metadata || user.user_metadata.kind !== 'customer') {    // staff and service accounts can't use the app
         await sb(env, '/auth/v1/logout?scope=local', { token: r.j.access_token });
         return send(401, { error: 'wrong_email_or_password' }, [], 'not_customer');
+      }
+      const st = await rpc(env, 'me', r.j.access_token);
+      if (st.ok && st.j.status === 'locked') {            // a delete request is waiting: tell them, no session
+        await sb(env, '/auth/v1/logout?scope=local', { token: r.j.access_token });
+        await event(user.id, 'signin', false);
+        return send(403, { error: 'account_locked' }, [], 'locked');
       }
       const factor = (user.factors || []).find((x) => x.factor_type === 'totp' && x.status === 'verified');
       if (factor) {                                       // S11: the password alone is not enough
@@ -361,6 +441,86 @@ export async function handleAuth(request, env, ctx, path, rid, log) {
       if (!d.ok) return send(502, { error: 'upstream' }, sessionCookies(v), 'mfa_off_refused');
       await notice(v.access_token, 'mfa_changed', (l) => ({ state: l === 'es' ? 'desactivó' : 'off' }));
       return send(200, { ok: true, mfa: false }, sessionCookies(v), 'mfa_off');
+    }
+
+    // ---- Step 7: members (S8) ----
+    case '/auth/members/add':
+    case '/auth/members/update':
+    case '/auth/members/remove': {
+      const s = await session();
+      if (!s) return send(401, { error: 'signed_out' }, SESSION_CLEAR, 'signed_out');
+      if (!(await limit('AUTH_LIMITER', ip))) return send(429, { error: 'too_many_requests' }, s.set, 'rate_limit');
+      let fn, args;
+      if (path === '/auth/members/remove') {
+        if (!isId(b.id)) return send(400, { error: 'invalid_fields' }, s.set, 'invalid_fields');
+        fn = 'member_remove'; args = { p_id: b.id };
+      } else {
+        const f = memberFields();
+        if (!f || (path === '/auth/members/update' && !isId(b.id))) return send(400, { error: 'invalid_fields' }, s.set, 'invalid_fields');
+        fn = path === '/auth/members/add' ? 'member_add' : 'member_update';
+        args = path === '/auth/members/add' ? f : { p_id: b.id, ...f };
+      }
+      const r = await rpc(env, fn, s.access, args);
+      if (!r.ok) { const [st, err] = dbError(r); return send(st, { error: err }, s.set, `${fn}_${err}`); }
+      return send(200, { ok: true, ...(r.j && typeof r.j === 'object' ? r.j : {}) }, s.set, fn);
+    }
+
+    // ---- Step 7: links between adults (S8) ----
+    case '/auth/links/invite': {
+      const s = await session();
+      if (!s) return send(401, { error: 'signed_out' }, SESSION_CLEAR, 'signed_out');
+      if (!isEmail(b.email) || !isRight(b.view) || !isRight(b.manage) || !isRight(b.pay) || !(b.view || b.manage || b.pay)) {
+        return send(400, { error: 'invalid_fields' }, s.set, 'invalid_fields');
+      }
+      if (!(await limit('AUTH_LIMITER', ip))) return send(429, { error: 'too_many_requests' }, s.set, 'rate_limit');
+      const me = await rpc(env, 'me', s.access);                  // only an active customer may invite
+      if (!me.ok || me.j.status !== 'active') return send(403, { error: 'not_allowed' }, s.set, 'invite_not_active');
+      const r = await serviceToken(env).then((t) => rpc(env, 'link_invite', t, { p_user: s.user, p_email: b.email.trim(),
+        p_view: !!b.view, p_manage: !!b.manage, p_pay: !!b.pay }));
+      if (!r.ok) { const [st, err] = dbError(r); return send(st, { error: err }, s.set, `invite_${err}`); }
+      const n = r.j && r.j.notify;
+      if (n && n.email) {
+        await env.JOBS.send({ id: crypto.randomUUID(), type: 'email', to: n.email, template: 'link_invite',
+          lang: n.lang === 'es' ? 'es' : 'en', data: { name: n.name || '', inviter: n.inviter || 'Someone', link: `${env.APP_ORIGIN}/account` } });
+      }
+      return send(200, { ok: true, sent: true }, s.set, 'invite');                // the same answer either way
+    }
+    case '/auth/links/respond':
+    case '/auth/links/end': {
+      const s = await session();
+      if (!s) return send(401, { error: 'signed_out' }, SESSION_CLEAR, 'signed_out');
+      if (!isId(b.id) || (path === '/auth/links/respond' && typeof b.accept !== 'boolean')) return send(400, { error: 'invalid_fields' }, s.set, 'invalid_fields');
+      if (!(await limit('AUTH_LIMITER', ip))) return send(429, { error: 'too_many_requests' }, s.set, 'rate_limit');
+      const fn = path === '/auth/links/end' ? 'link_end' : 'link_respond';
+      const r = await rpc(env, fn, s.access, fn === 'link_end' ? { p_id: b.id } : { p_id: b.id, p_accept: b.accept });
+      if (!r.ok) { const [st, err] = dbError(r); return send(st, { error: err }, s.set, `${fn}_${err}`); }
+      return send(200, { ok: true, ...(r.j && typeof r.j === 'object' ? r.j : {}) }, s.set, fn);
+    }
+
+    // ---- Step 7: download my data (S10) ----
+    case '/auth/export': {
+      const s = await session();
+      if (!s) return send(401, { error: 'signed_out' }, SESSION_CLEAR, 'signed_out');
+      if (!(await limit('AUTH_LIMITER', ip))) return send(429, { error: 'too_many_requests' }, s.set, 'rate_limit');
+      const bad = await reauth(s);
+      if (bad) return send(bad === 'signed_out' ? 401 : bad === 'mfa_required' ? 400 : 401, { error: bad }, bad === 'signed_out' ? SESSION_CLEAR : s.set, `export_${bad}`);
+      const r = await rpc(env, 'my_export', s.access);
+      if (!r.ok) { const [st, err] = dbError(r); return send(st, { error: err }, s.set, `export_${err}`); }
+      return send(200, r.j, [...s.set], 'export');                       // nothing is stored or emailed
+    }
+
+    // ---- Step 7: delete my account (S10) ----
+    case '/auth/delete': {
+      const s = await session();
+      if (!s) return send(401, { error: 'signed_out' }, SESSION_CLEAR, 'signed_out');
+      if (!(await limit('AUTH_LIMITER', ip))) return send(429, { error: 'too_many_requests' }, s.set, 'rate_limit');
+      const bad = await reauth(s);
+      if (bad) return send(bad === 'signed_out' ? 401 : bad === 'mfa_required' ? 400 : 401, { error: bad }, bad === 'signed_out' ? SESSION_CLEAR : s.set, `delete_${bad}`);
+      const r = await rpc(env, 'request_delete', s.access);
+      if (!r.ok) { const [st, err] = dbError(r); return send(st, { error: err }, s.set, `delete_${err}`); }
+      await notice(s.access, 'delete_requested');                         // "the admin is checking; 3 days to restore"
+      await sb(env, '/auth/v1/logout?scope=global', { token: s.access });    // every session everywhere ends
+      return send(200, { ok: true, locked: true, restore_until: r.j && r.j.restore_until }, ALL_CLEAR, 'delete_requested');
     }
 
     default:

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import worker, { csp } from '../src/index.js';
 
 const env = {
-  API_ORIGIN: 'https://api.example.com', TURNSTILE_SITE_KEY: '0x4AAAAAAATEST',
+  API_ORIGIN: 'https://api.example.com', TURNSTILE_SITE_KEY: '0x4AAAAAAATEST', SUPPORT_EMAIL: 'help@example.com',
   // Behaves like Cloudflare's file host: "/" serves index.html, and "/index.html" redirects to "/".
   ASSETS: { fetch: async (req) => {
     const path = new URL(req.url).pathname;
@@ -40,7 +40,7 @@ test('strict headers: own scripts + Turnstile only, talk only to itself and the 
 
 test('/config.json gives the page only public values', async () => {
   const j = await (await get('/config.json')).json();
-  assert.deepEqual(j, { api: 'https://api.example.com', turnstile: '0x4AAAAAAATEST' });
+  assert.deepEqual(j, { api: 'https://api.example.com', turnstile: '0x4AAAAAAATEST', support: 'help@example.com' });
 });
 
 test('only GET and HEAD', async () => {

@@ -27,7 +27,10 @@ nothing on the internet can call it. It wakes only for:
 ## Settings
 - Var: `APP_NAME` (in `wrangler.jsonc`), `MAIL_FROM` (from `shell.local.json` `mailFrom`, default
   `no-reply@mail.<domain>`), optional `ALERT_LANG` (`en` or `es`).
+- Var `SUPPORT_EMAIL` (from `shell.local.json` `supportEmail`): named in the delete emails.
 - Worker secrets: `RESEND_API_KEY` (sending-only key for one domain), `ALERT_EMAIL`.
+- Job type `owner_email`: owner-only templates (`owner_delete_reminder`), always to `ALERT_EMAIL`.
+- Every email's HTML says its language (`<html lang="en|es">`), so mail apps don't offer to translate it.
 
 ## Tests
 `npm run test:jobs` (offline, nothing to install).

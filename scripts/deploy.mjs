@@ -62,6 +62,12 @@ function build(dir, host, extra) {
 
 const workers = [];
 
+// Step 7: the address customers write to (shown on the locked-account page and in the delete emails).
+const supportEmail = String(local.supportEmail ?? '').trim().toLowerCase();
+if ((!only || only === 'jobs' || only === 'app') && !/^[a-z0-9._+-]+@[a-z0-9.-]+\.[a-z]{2,}$/.test(supportEmail)) {
+  fail(`${LOCAL}: set "supportEmail" to the address customers can write to (for example help@<your domain>).`);
+}
+
 // The jobs Worker goes first: the admin kit's test buttons add jobs to its queue.
 if (!only || only === 'jobs') {
   const mailFrom = String(local.mailFrom ?? `no-reply@mail.${domain}`).trim().toLowerCase();
@@ -69,7 +75,8 @@ if (!only || only === 'jobs') {
     fail(`${LOCAL}: "mailFrom" must be a plain address like no-reply@mail.<your domain> (the domain verified in Resend).`);
   }
   workers.push(build('workers/jobs', null, (cfg) => {
-    cfg.vars = { ...(cfg.vars || {}), MAIL_FROM: mailFrom };   // sender; the domain must be verified in Resend
+    cfg.vars = { ...(cfg.vars || {}), MAIL_FROM: mailFrom,     // sender; the domain must be verified in Resend
+      SUPPORT_EMAIL: supportEmail };                           // named in the delete emails
   }));
 }
 if (!only || only === 'api') {
@@ -90,7 +97,8 @@ if (!only || only === 'app') {
   workers.push(build('workers/app', `app.${domain}`, (cfg) => {
     cfg.vars = { ...(cfg.vars || {}),
       API_ORIGIN: `https://api.${domain}`,  // the pages may only talk to this API (CSP connect-src)
-      TURNSTILE_SITE_KEY: siteKey };        // public: shown to the browser for the bot check
+      TURNSTILE_SITE_KEY: siteKey,          // public: shown to the browser for the bot check
+      SUPPORT_EMAIL: supportEmail };        // shown on the locked-account page
   }));
 }
 // Phase 7: staff sign in through Cloudflare Access. The AI tools use an Access for SaaS (OIDC) app;
@@ -124,6 +132,7 @@ if (!only || only === 'admin') {
   workers.push(build('workers/admin', `admin.${domain}`, (cfg) => {
     cfg.vars = { ...(cfg.vars || {}),
       PUBLIC_URL: `https://admin.${domain}`,           // writes are accepted only from this address
+      APP_ORIGIN: `https://app.${domain}`,             // links in the emails it queues (restored account)
       ACCESS_TEAM: new URL(accessBase).origin,         // who signs the Access tokens (issuer)
       ACCESS_AUD: aud,                                 // which Access app the token must be for
       SUPABASE_URL: supabaseUrl };

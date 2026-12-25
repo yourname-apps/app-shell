@@ -18,6 +18,19 @@
       mfaStart: 'Turn on with an authenticator app', mfaScan: 'Scan this code with your authenticator app (or type the key below), then enter the 6-digit code it shows.',
       mfaKey: 'Key:', mfaConfirm: 'Turn on', mfaOff: 'Turn off', mfaIsOn: '2-step sign-in is on: you need your password and a code.', mfaIsOff: '2-step sign-in is off.',
       changeTitle: 'Change password', currentPassword: 'Current password', changeBtn: 'Change password',
+      lockedTitle: 'Your account is locked', lockedText: 'We received your request to delete your account. The admin is checking this request.',
+      lockedRestore: 'You have 3 days to restore your account. Contact the admin to recover it:',
+      membersTitle: 'People I look after', membersHint: 'For example a child: people with no sign-in of their own.',
+      emailOptional: 'Email (optional)', birthYear: 'Birth year (optional)', addMember: 'Add', saveMember: 'Save changes', cancel: 'Cancel',
+      edit: 'Edit', remove: 'Remove', noMembers: 'No one yet.', born: 'born',
+      linksTitle: 'Linked accounts', linksHint: 'Link with another adult. It starts only when they accept, allows only what you choose, and either of you can end it.',
+      inviteEmail: 'Their email', rView: 'view', rManage: 'manage', rPay: 'pay', sendInvite: 'Send invite', noLinks: 'No linked accounts.',
+      inviteSent: 'Invite sent. If that address has an account, they’ll get an email and can accept it within 7 days.',
+      invitePending: 'Invite sent · waiting', expires: 'expires', invitedYou: 'wants to link with you', canYou: 'can', youCan: 'you can',
+      accept: 'Accept', decline: 'Decline', end: 'End link', cancelInvite: 'Cancel', needRight: 'Choose at least one: view, manage or pay.',
+      dataTitle: 'My data', dataHint: 'Download everything we keep about you and the people you look after, or ask to delete your account. Both need your password.',
+      download: 'Download my data', downloaded: 'Your data was downloaded.', deleteSure: 'I understand: my account is locked at once, the admin deletes it after checking, and I have 3 days to restore it.',
+      deleteBtn: 'Delete my account', needSure: 'Tick the box to confirm.', confirmRemove: 'Remove this person? If no one else looks after them, their details are deleted.',
       historyTitle: 'Recent activity', signout: 'Sign out', saved: 'Saved.',
       confirmed: 'Email confirmed. Welcome!', resetDone: 'Password changed. Please sign in with the new one.', changed: 'Password changed. Other devices were signed out.',
       mfaNowOn: '2-step sign-in is now on.', mfaNowOff: '2-step sign-in is now off.', idleOut: 'You were signed out after 30 minutes without activity.',
@@ -32,7 +45,8 @@
         verification_failed: 'The check didn’t pass. Please try again.', link_invalid: 'This link is no longer valid. Ask for a new one.',
         code_wrong: 'That code didn’t work. Try the newest code.', mfa_required: 'Enter the code from your authenticator app too.',
         current_wrong: 'The current password is wrong.', signed_out: 'Please sign in again.', invalid_fields: 'Please check the fields.',
-        mfa_already_on: '2-step sign-in is already on.', network: 'Could not reach the server. Check your connection.', other: 'Something went wrong. Please try again.' },
+        mfa_already_on: '2-step sign-in is already on.', account_locked: 'This account is locked: a request to delete it is being checked.',
+        not_allowed: 'You can’t do that.', not_found: 'That is no longer there.', too_many: 'You reached the limit for this.', network: 'Could not reach the server. Check your connection.', other: 'Something went wrong. Please try again.' },
     },
     es: {
       app: 'App', loading: 'Cargando…', email: 'Correo', password: 'Contraseña', name: 'Nombre', language: 'Idioma',
@@ -46,6 +60,19 @@
       mfaStart: 'Activar con una app de autenticación', mfaScan: 'Escanea este código con tu app de autenticación (o escribe la clave de abajo) y luego escribe el código de 6 dígitos.',
       mfaKey: 'Clave:', mfaConfirm: 'Activar', mfaOff: 'Desactivar', mfaIsOn: 'La verificación en 2 pasos está activa: necesitas tu contraseña y un código.', mfaIsOff: 'La verificación en 2 pasos está desactivada.',
       changeTitle: 'Cambiar contraseña', currentPassword: 'Contraseña actual', changeBtn: 'Cambiar contraseña',
+      lockedTitle: 'Tu cuenta está bloqueada', lockedText: 'Recibimos tu solicitud para eliminar tu cuenta. El administrador está revisando esta solicitud.',
+      lockedRestore: 'Tienes 3 días para restablecer tu cuenta. Comunícate con el administrador para recuperarla:',
+      membersTitle: 'Personas a mi cargo', membersHint: 'Por ejemplo, un hijo: personas sin inicio de sesión propio.',
+      emailOptional: 'Correo (opcional)', birthYear: 'Año de nacimiento (opcional)', addMember: 'Agregar', saveMember: 'Guardar cambios', cancel: 'Cancelar',
+      edit: 'Editar', remove: 'Quitar', noMembers: 'Todavía nadie.', born: 'nació en',
+      linksTitle: 'Cuentas vinculadas', linksHint: 'Vincúlate con otro adulto. Empieza solo cuando acepta, permite solo lo que elijas y cualquiera de los dos puede terminarlo.',
+      inviteEmail: 'Su correo', rView: 'ver', rManage: 'administrar', rPay: 'pagar', sendInvite: 'Enviar invitación', noLinks: 'No hay cuentas vinculadas.',
+      inviteSent: 'Invitación enviada. Si esa dirección tiene una cuenta, recibirá un correo y podrá aceptarla en 7 días.',
+      invitePending: 'Invitación enviada · esperando', expires: 'caduca', invitedYou: 'quiere vincularse contigo', canYou: 'puede', youCan: 'tú puedes',
+      accept: 'Aceptar', decline: 'Rechazar', end: 'Terminar vínculo', cancelInvite: 'Cancelar', needRight: 'Elige al menos uno: ver, administrar o pagar.',
+      dataTitle: 'Mis datos', dataHint: 'Descarga todo lo que guardamos sobre ti y las personas a tu cargo, o pide eliminar tu cuenta. Ambas cosas necesitan tu contraseña.',
+      download: 'Descargar mis datos', downloaded: 'Se descargaron tus datos.', deleteSure: 'Entiendo: mi cuenta se bloquea al instante, el administrador la elimina tras revisarla y tengo 3 días para restablecerla.',
+      deleteBtn: 'Eliminar mi cuenta', needSure: 'Marca la casilla para confirmar.', confirmRemove: '¿Quitar a esta persona? Si nadie más está a su cargo, se eliminan sus datos.',
       historyTitle: 'Actividad reciente', signout: 'Cerrar sesión', saved: 'Guardado.',
       confirmed: 'Correo confirmado. ¡Bienvenido!', resetDone: 'Contraseña cambiada. Inicia sesión con la nueva.', changed: 'Contraseña cambiada. Se cerró la sesión en otros dispositivos.',
       mfaNowOn: 'La verificación en 2 pasos está activa.', mfaNowOff: 'La verificación en 2 pasos está desactivada.', idleOut: 'Se cerró tu sesión tras 30 minutos sin actividad.',
@@ -60,14 +87,15 @@
         verification_failed: 'La verificación no pasó. Inténtalo otra vez.', link_invalid: 'Este enlace ya no es válido. Pide uno nuevo.',
         code_wrong: 'Ese código no funcionó. Usa el más reciente.', mfa_required: 'Escribe también el código de tu app de autenticación.',
         current_wrong: 'La contraseña actual no es correcta.', signed_out: 'Inicia sesión otra vez.', invalid_fields: 'Revisa los campos.',
-        mfa_already_on: 'La verificación en 2 pasos ya está activa.', network: 'No se pudo conectar con el servidor. Revisa tu conexión.', other: 'Algo salió mal. Inténtalo otra vez.' },
+        mfa_already_on: 'La verificación en 2 pasos ya está activa.', account_locked: 'Esta cuenta está bloqueada: se está revisando una solicitud para eliminarla.',
+        not_allowed: 'No puedes hacer eso.', not_found: 'Eso ya no existe.', too_many: 'Llegaste al límite para esto.', network: 'No se pudo conectar con el servidor. Revisa tu conexión.', other: 'Algo salió mal. Inténtalo otra vez.' },
     },
   };
 
   var lang = 'en';
   try { lang = localStorage.getItem('lang') || ''; } catch (e) { lang = ''; }
   if (lang !== 'en' && lang !== 'es') lang = /^es\b/i.test(navigator.language || '') ? 'es' : 'en';
-  var cfg = null, me = null, view = 'loading', ts = {}, factorId = null, idleTimer = null;
+  var cfg = null, me = null, view = 'loading', ts = {}, factorId = null, idleTimer = null, members = [], links = [];
   var $ = function (id) { return document.getElementById(id); };
   var all = function (s) { return Array.prototype.slice.call(document.querySelectorAll(s)); };
   var t = function (k) { return T[lang][k] || T.en[k] || k; };
@@ -119,10 +147,16 @@
   // ------------------------------------------------------------ my account
   function loadMe(note) {
     return api('GET', '/auth/me').then(function (res) {
-      if (!res.ok) { me = null; if (view === 'account' || view === 'loading') show('signin', true); return false; }
+      if (!res.ok) {
+        me = null;
+        if (res.data && res.data.error === 'account_locked') { showLocked(); return false; }
+        if (view === 'account' || view === 'loading') show('signin', true);
+        return false;
+      }
       me = res.data;
       if (me.lang && me.lang !== lang) setLang(me.lang, true);
       renderAccount(); show('account', true); if (note) msg(note);
+      loadLists();
       return true;
     });
   }
@@ -134,6 +168,8 @@
     $('pr-lang').value = me.lang === 'es' ? 'es' : 'en';
     $('m-state').textContent = me.mfa ? t('mfaIsOn') : t('mfaIsOff');
     $('m-on').hidden = !me.mfa; $('m-off').hidden = !!me.mfa;
+    $('dt-code-box').hidden = !me.mfa;
+    renderMembers(); renderLinks();
     var ul = $('a-hist'); ul.textContent = '';
     (me.history || []).forEach(function (h) {
       var li = document.createElement('li'), when = new Date(h.at), a = document.createElement('span'), b = document.createElement('span');
@@ -142,6 +178,79 @@
       if (!h.ok) b.className = 'no';
       li.appendChild(a); li.appendChild(b); ul.appendChild(li);
     });
+  }
+
+  // ------------------------------------------------------------ step 7: members, links, my data
+  function el(tag, text, cls) { var e = document.createElement(tag); if (text) e.textContent = text; if (cls) e.className = cls; return e; }
+  function btn(label, fn, cls) { var b = el('button', label, cls || 'btn ghost'); b.type = 'button'; b.addEventListener('click', fn); return b; }
+  function rights(x) { return ['view', 'manage', 'pay'].filter(function (k) { return x['can_' + k]; })
+    .map(function (k) { return t('r' + k.charAt(0).toUpperCase() + k.slice(1)); }).join(', '); }
+  function day(v) { var d = new Date(v); return isNaN(d) ? '' : d.toLocaleDateString(lang, { month: 'short', day: 'numeric' }); }
+  function loadLists() {
+    api('GET', '/auth/members').then(function (r) { if (r.ok) { members = r.data.items || []; renderMembers(); } });
+    api('GET', '/auth/links').then(function (r) { if (r.ok) { links = r.data.items || []; renderLinks(); } });
+  }
+  function renderMembers() {
+    var ul = $('mem-list'); if (!ul) return; ul.textContent = '';
+    if (!members.length) { ul.appendChild(el('li', t('noMembers'), 'hint')); return; }
+    members.forEach(function (m) {
+      var li = el('li'), who = el('span', m.name, 'who');
+      var sub = [m.birth_year ? t('born') + ' ' + m.birth_year : '', m.email || ''].filter(Boolean).join(' · ');
+      if (sub) who.appendChild(el('span', sub, 'sub'));
+      li.appendChild(who);
+      if (m.can_manage) {
+        li.appendChild(btn(t('edit'), function () {
+          $('me-id').value = m.id; $('me-name').value = m.name || ''; $('me-email').value = m.email || ''; $('me-year').value = m.birth_year || '';
+          $('me-save').textContent = t('saveMember'); $('me-cancel').hidden = false; $('me-name').focus();
+        }));
+        li.appendChild(btn(t('remove'), function () {
+          if (!window.confirm(t('confirmRemove'))) return;
+          api('POST', '/auth/members/remove', { id: m.id }).then(function (r) { if (!r.ok) return fail('e-member', r); loadLists(); });
+        }));
+      }
+      ul.appendChild(li);
+    });
+  }
+  function resetMemberForm() { $('me-id').value = ''; $('me-name').value = ''; $('me-email').value = ''; $('me-year').value = '';
+    $('me-save').textContent = t('addMember'); $('me-cancel').hidden = true; }
+  function renderLinks() {
+    var ul = $('link-list'); if (!ul) return; ul.textContent = '';
+    if (!links.length) { ul.appendChild(el('li', t('noLinks'), 'hint')); return; }
+    links.forEach(function (x) {
+      var li = el('li'), who = el('span', '', 'who'), act = function (path, body) {
+        return function () { api('POST', path, body).then(function (r) { if (!r.ok) return fail('e-invite', r); loadLists(); }); };
+      };
+      if (x.direction === 'in' && x.status === 'pending') {
+        who.textContent = (x.name || '') + ' ' + t('invitedYou');
+        who.appendChild(el('span', t('canYou') + ': ' + rights(x) + ' · ' + t('expires') + ' ' + day(x.expires_at), 'sub'));
+        li.appendChild(who);
+        li.appendChild(btn(t('accept'), act('/auth/links/respond', { id: x.id, accept: true }), 'btn'));
+        li.appendChild(btn(t('decline'), act('/auth/links/respond', { id: x.id, accept: false })));
+      } else if (x.status === 'pending') {
+        who.textContent = t('invitePending');
+        who.appendChild(el('span', rights(x) + ' · ' + t('expires') + ' ' + day(x.expires_at), 'sub'));
+        li.appendChild(who);
+        li.appendChild(btn(t('cancelInvite'), act('/auth/links/end', { id: x.id })));
+      } else {
+        who.textContent = x.name || '';
+        who.appendChild(el('span', (x.direction === 'out' ? t('youCan') : t('canYou')) + ': ' + rights(x), 'sub'));
+        li.appendChild(who);
+        li.appendChild(btn(t('end'), act('/auth/links/end', { id: x.id })));
+      }
+      ul.appendChild(li);
+    });
+  }
+  function showLocked() {
+    me = null; show('locked', false);
+    var a = $('lk-contact'), c = cfg && cfg.support;
+    a.textContent = c || ''; if (c) a.href = 'mailto:' + c; else a.removeAttribute('href');
+  }
+  function proof() {        // password (+ 2-step code) for download and delete
+    var pw = $('dt-pw').value, code = $('dt-code').value.trim(), e = $('e-data');
+    if (!pw) { e.textContent = t('needPassword'); return null; }
+    var body = { password: pw };
+    if (me && me.mfa) { if (!/^\d{6}$/.test(code)) { $('dt-code-box').hidden = false; e.textContent = t('needCode'); return null; } body.code = code; }
+    return body;
   }
 
   // ------------------------------------------------------------ 30 minutes idle = signed out
@@ -164,7 +273,7 @@
     busy('f-signin', true);
     api('POST', '/auth/signin', { email: email, password: pw, turnstile: tok }).then(function (res) {
       busy('f-signin', false); tsReset('ts-signin'); $('si-pw').value = '';
-      if (!res.ok) return fail('e-signin', res);
+      if (!res.ok) { if (res.data && res.data.error === 'account_locked') return showLocked(); return fail('e-signin', res); }
       msg('');
       if (res.data.mfa_required) { show('mfa'); $('mf-code').focus(); return; }
       loadMe();
@@ -273,6 +382,55 @@
       $('m-code2').value = '';
       if (!res.ok) return fail('e-mfa2', res);
       loadMe(t('mfaNowOff'));
+    });
+  });
+  $('f-member').addEventListener('submit', function (ev) {
+    ev.preventDefault();
+    var id = $('me-id').value, name = $('me-name').value.trim(), email = $('me-email').value.trim(), y = $('me-year').value.trim(), e = $('e-member');
+    if (!name) { e.textContent = t('needName'); return; }
+    if (email && !EMAIL.test(email)) { e.textContent = t('needEmail'); return; }
+    if (y && !/^\d{4}$/.test(y)) { e.textContent = errText('invalid_fields'); return; }
+    var body = { name: name, email: email || null, birth_year: y ? Number(y) : null };
+    if (id) body.id = id;
+    busy('f-member', true);
+    api('POST', id ? '/auth/members/update' : '/auth/members/add', body).then(function (r) {
+      busy('f-member', false);
+      if (!r.ok) { if (r.status === 401) return show('signin', true); return fail('e-member', r); }
+      e.textContent = ''; resetMemberForm(); loadLists(); msg(t('saved'));
+    });
+  });
+  $('me-cancel').addEventListener('click', function () { resetMemberForm(); });
+  $('f-invite').addEventListener('submit', function (ev) {
+    ev.preventDefault();
+    var email = $('in-email').value.trim(), v = $('in-view').checked, m = $('in-manage').checked, p = $('in-pay').checked, e = $('e-invite');
+    if (!EMAIL.test(email)) { e.textContent = t('needEmail'); return; }
+    if (!v && !m && !p) { e.textContent = t('needRight'); return; }
+    busy('f-invite', true);
+    api('POST', '/auth/links/invite', { email: email, view: v, manage: m, pay: p }).then(function (r) {
+      busy('f-invite', false);
+      if (!r.ok) { if (r.status === 401) return show('signin', true); return fail('e-invite', r); }
+      e.textContent = ''; $('in-email').value = ''; msg(t('inviteSent')); loadLists();
+    });
+  });
+  $('dt-export').addEventListener('click', function () {
+    var body = proof(); if (!body) return;
+    api('POST', '/auth/export', body).then(function (r) {
+      $('dt-pw').value = ''; $('dt-code').value = '';
+      if (!r.ok) { if (r.data && r.data.error === 'mfa_required') $('dt-code-box').hidden = false; return fail('e-data', r); }
+      var blob = new Blob([JSON.stringify(r.data, null, 2)], { type: 'application/json' });
+      var a = document.createElement('a'), url = URL.createObjectURL(blob);
+      a.href = url; a.download = 'my-data.json'; document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+      $('e-data').textContent = ''; msg(t('downloaded'));
+    });
+  });
+  $('dt-delete').addEventListener('click', function () {
+    if (!$('dt-sure').checked) { $('e-data').textContent = t('needSure'); return; }
+    var body = proof(); if (!body) return;
+    api('POST', '/auth/delete', body).then(function (r) {
+      $('dt-pw').value = ''; $('dt-code').value = '';
+      if (!r.ok) { if (r.data && r.data.error === 'mfa_required') $('dt-code-box').hidden = false; return fail('e-data', r); }
+      $('dt-sure').checked = false; showLocked();
     });
   });
   $('signout').addEventListener('click', function () { signOut(); });

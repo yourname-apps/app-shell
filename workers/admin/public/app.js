@@ -33,6 +33,10 @@
       needId: 'Use 2 to 40 lower-case letters, digits or _, starting with a letter.',
       needLabels: 'Enter a name in both languages.',
       onlyOwner: 'Only an owner may change owners and admins.', notSelf: 'You cannot change your own access.',
+      deletes: 'Delete requests', delNote: 'A request locks the account at once. Restore is possible only in the first 3 days; Delete only after them. Requests left 30 days are deleted automatically.',
+      asked: 'Asked', auto: 'Auto-delete', restore: 'Restore', deleteNow: 'Delete now', confirmDelete: 'Delete this account for good? Only the name and email stay, for 2 years.',
+      archiveTitle: 'Deleted (name and email only, kept 2 years; admins only)', deletedOn: 'Deleted', purge: 'Forgotten on',
+      noRequests: 'No requests waiting.', noArchive: 'Nobody deleted yet.', restored: 'Restored. The customer was emailed.', deletedDone: 'Deleted. The customer was emailed.',
     },
     es: {
       people: 'Personas', roles: 'Roles', activity: 'Actividad IA', signout: 'Cerrar sesión',
@@ -61,6 +65,10 @@
       needId: 'Usa de 2 a 40 minúsculas, números o _, empezando por una letra.',
       needLabels: 'Escribe un nombre en los dos idiomas.',
       onlyOwner: 'Solo un propietario puede cambiar propietarios y administradores.', notSelf: 'No puedes cambiar tu propio acceso.',
+      deletes: 'Solicitudes de eliminación', delNote: 'Una solicitud bloquea la cuenta al instante. Restablecer solo es posible en los primeros 3 días; Eliminar, solo después. Las solicitudes con 30 días se eliminan automáticamente.',
+      asked: 'Pedida', auto: 'Se elimina sola', restore: 'Restablecer', deleteNow: 'Eliminar ahora', confirmDelete: '¿Eliminar esta cuenta para siempre? Solo quedan el nombre y el correo, durante 2 años.',
+      archiveTitle: 'Eliminadas (solo nombre y correo, 2 años; solo administradores)', deletedOn: 'Eliminada', purge: 'Se olvida el',
+      noRequests: 'No hay solicitudes pendientes.', noArchive: 'Todavía no se eliminó a nadie.', restored: 'Restablecida. Se avisó al cliente por correo.', deletedDone: 'Eliminada. Se avisó al cliente por correo.',
     },
   };
   // Spanish for the database's most common refusals (anything else is shown as the server sent it).
@@ -74,6 +82,9 @@
     [/already exists/i, 'Eso ya existe.'],
     [/allowed format|missing/i, 'Un valor falta o no tiene el formato correcto.'],
     [/too many requests/i, 'Demasiadas peticiones. Espera un minuto.'],
+    [/restore window has passed/i, 'Ya pasaron los 3 días para restablecer.'],
+    [/restore window is still open/i, 'Todavía no pasaron los 3 días para restablecer.'],
+    [/no such request/i, 'Esa solicitud ya no existe.'],
   ];
 
   var lang = 'en';
@@ -288,12 +299,44 @@
   $('testEmail').addEventListener('click', function (ev) { runTest('/api/test/email', 'testEmailOk', ev); });
   $('testFail').addEventListener('click', function (ev) { runTest('/api/test/fail', 'testFailOk', ev); });
 
+  // ------------------------------------------------------------ delete requests (step 7)
+  function day(v) { var d = new Date(v); return isNaN(d) ? '' : d.toLocaleDateString(lang, { year: 'numeric', month: 'short', day: 'numeric' }); }
+  function loadDeletes() {
+    return call('GET', '/api/deletes').then(function (res) {
+      if (!res.ok) { showError(res.error || t('failed')); return; }
+      var rows = $('delRows'); rows.textContent = '';
+      if (!res.data.requests.length) { var tr0 = el('tr'), td0 = el('td', 'muted', t('noRequests')); td0.colSpan = 4; tr0.appendChild(td0); rows.appendChild(tr0); }
+      res.data.requests.forEach(function (r) {
+        var tr = el('tr'), who = el('td'), act = el('td');
+        who.appendChild(el('div', null, r.name)); who.appendChild(el('div', 'muted', r.email));
+        tr.appendChild(who); tr.appendChild(el('td', null, day(r.requested_at))); tr.appendChild(el('td', null, day(r.auto_delete_at)));
+        var b1 = el('button', 'btn ghost', t('restore')); b1.type = 'button'; b1.disabled = !r.can_restore;
+        b1.addEventListener('click', function (ev) { call('POST', '/api/deletes/restore', { id: r.id }).then(function (x) { if (x.ok) { toast(t('restored')); burst(ev); } else done(x, ev); loadDeletes(); }); });
+        var b2 = el('button', 'danger', t('deleteNow')); b2.type = 'button'; b2.disabled = !r.can_delete;
+        b2.addEventListener('click', function (ev) {
+          if (!window.confirm(t('confirmDelete'))) return;
+          call('POST', '/api/deletes/delete', { id: r.id }).then(function (x) { if (x.ok) { toast(t('deletedDone')); burst(ev); } else done(x, ev); loadDeletes(); });
+        });
+        act.appendChild(b1); act.appendChild(b2); tr.appendChild(act); rows.appendChild(tr);
+      });
+      var arc = $('arcRows'); arc.textContent = '';
+      if (!res.data.archive.length) { var tr1 = el('tr'), td1 = el('td', 'muted', t('noArchive')); td1.colSpan = 3; tr1.appendChild(td1); arc.appendChild(tr1); }
+      res.data.archive.forEach(function (a) {
+        var tr = el('tr'), who = el('td');
+        who.appendChild(el('div', null, a.name)); who.appendChild(el('div', 'muted', a.email));
+        tr.appendChild(who); tr.appendChild(el('td', null, day(a.deleted_at))); tr.appendChild(el('td', null, day(a.purge_after)));
+        arc.appendChild(tr);
+      });
+    });
+  }
+
   // ------------------------------------------------------------ tabs, language, start
   function showTab(name) {
     tab = name;
     all('.tab').forEach(function (b) { var on = b.dataset.t === name; b.classList.toggle('on', on); b.setAttribute('aria-selected', on ? 'true' : 'false'); });
-    ['people', 'roles', 'activity'].forEach(function (id) { $(id).hidden = id !== name; });
+    ['people', 'roles', 'activity', 'deletes'].forEach(function (id) { $(id).hidden = id !== name; });
     if (name === 'activity') loadActivity();
+    if (name === 'deletes') loadDeletes();
     pill();
   }
   all('.tab').forEach(function (b) { b.addEventListener('click', function () { showTab(b.dataset.t); }); });
@@ -304,7 +347,7 @@
     all('[data-i]').forEach(function (e) { e.textContent = t(e.dataset.i); });
     all('[data-ph]').forEach(function (e) { e.placeholder = t(e.dataset.ph); });
     all('.lang button').forEach(function (b) { b.classList.toggle('on', b.dataset.l === l); });
-    renderAll(); if (tab === 'activity') loadActivity(); pill();
+    renderAll(); if (tab === 'activity') loadActivity(); if (tab === 'deletes') loadDeletes(); pill();
   }
   all('.lang button').forEach(function (b) { b.addEventListener('click', function () { setLang(b.dataset.l); }); });
 
