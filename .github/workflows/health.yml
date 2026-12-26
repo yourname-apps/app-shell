@@ -1,5 +1,6 @@
-# Health check (Phase 5, alerts). Every 6 hours, from outside, checks that the live Workers
-# answer and that the edge allow-lists still block unknown paths. A failed run makes GitHub
+# Health check (Phase 5, alerts; widened in Phase 7). Every 6 hours, from outside, checks that the
+# live Workers answer, that the edge allow-lists still block unknown paths, that the admin kit still
+# sits behind Cloudflare Access, and that Cloudflare's own pages still carry HSTS. A failed run makes GitHub
 # email you ("Only notify for failed workflows" in your GitHub notification settings).
 # The domain is NOT in the template: it comes from the repository variable SHELL_DOMAIN.
 # Copies of the template without that variable skip the check. Run it by hand with
@@ -42,14 +43,30 @@ jobs:
           set -u
           if [ -z "$DOMAIN" ]; then echo "::notice::SHELL_DOMAIN not set in this repository: skipping."; exit 0; fi
           fail=0
-          # check <name> <url> <expected status>. Prints names only, never the URL, so the log stays generic.
+          # check <name> <url> <expected status> [Origin]. Prints names only, never the URL, so the log stays generic.
+          # The optional Origin makes the request look like it comes from the app's own page.
           check() {
-            code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 15 --retry 2 --retry-all-errors "$2" || true)
-            if [ "$code" = "$3" ]; then echo "OK    $1 ($code)"; else echo "::error::$1: expected $3, got $code"; fail=1; fi
+            if [ -n "${4:-}" ]; then set -- "$1" "$2" "$3" -H "Origin: $4"; else set -- "$1" "$2" "$3"; fi
+            name=$1; url=$2; want=$3; shift 3
+            code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 15 --retry 2 --retry-all-errors "$@" "$url" || true)
+            if [ "$code" = "$want" ]; then echo "OK    $name ($code)"; else echo "::error::$name: expected $want, got $code"; fail=1; fi
+          }
+          # hsts <name> <url>: the answer (any status) must carry Strict-Transport-Security with at least 6 months.
+          hsts() {
+            age=$(curl -s -o /dev/null -D - --max-time 15 --retry 2 --retry-all-errors "$2" \
+                  | tr -d '\r' | grep -i '^strict-transport-security:' | grep -io 'max-age=[0-9]*' | cut -d= -f2 | head -1 || true)
+            if [ -n "$age" ] && [ "$age" -ge 15552000 ]; then echo "OK    $1 (HSTS)"; else echo "::error::$1: no HSTS header of 6 months or more"; fail=1; fi
           }
           check "API health"                 "https://api.${DOMAIN}/health" 200
           check "API edge allow-list"        "https://api.${DOMAIN}/not-a-real-path" 403
           check "AI tools sign-in metadata"  "https://tools.${DOMAIN}/.well-known/oauth-authorization-server" 200
           check "AI tools needs sign-in"     "https://tools.${DOMAIN}/mcp" 401
           check "AI tools edge allow-list"   "https://tools.${DOMAIN}/not-a-real-path" 403
+          # Phase 7
+          check "API account path open"      "https://api.${DOMAIN}/auth/members" 401 "https://app.${DOMAIN}"
+          check "API unknown account path"   "https://api.${DOMAIN}/auth/not-a-real-path" 403
+          check "Customer page"              "https://app.${DOMAIN}/" 200
+          check "Admin kit needs Access"     "https://admin.${DOMAIN}/" 302
+          hsts  "HSTS on the Access redirect" "https://admin.${DOMAIN}/"
+          hsts  "HSTS on Cloudflare's block page" "https://api.${DOMAIN}/not-a-real-path"
           exit $fail

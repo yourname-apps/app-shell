@@ -20,4 +20,10 @@ $saved   = ($tally.Keys | Where-Object { $_ -like '201*' } | ForEach-Object { $t
 $limited = ($tally.Keys | Where-Object { $_ -like '429*' } | ForEach-Object { $tally[$_] } | Measure-Object -Sum).Sum
 $edge    = ($tally.Keys | Where-Object { $_ -like '429 from edge' } | ForEach-Object { $tally[$_] } | Measure-Object -Sum).Sum
 "saved (201): $([int]$saved)   rate-limited (429): $([int]$limited)   stopped at the edge: $([int]$edge)"
-if ([int]$saved -eq 0 -and [int]$limited -ge 90 -and [int]$edge -ge 1) { 'RESULT: PASS - the burst was stopped (edge first, Worker behind it) and nothing was saved' } else { 'RESULT: FAIL' }
+# C5 passes when the burst gets nothing in: no request saved, every one refused (429 from the edge or the
+# Worker, or 403 when its Turnstile token fails), and the edge rule did act. How many the edge stops varies
+# with timing (its window is 10 seconds): 90 of 100 in Phase 3, about 80 in Phase 7 (Dec 25), with the rest
+# refused by the Worker. Before Dec 25 the script also asked for 90 or more 429s.
+$refused = ($tally.Keys | Where-Object { $_ -like '429*' -or $_ -like '403*' } | ForEach-Object { $tally[$_] } | Measure-Object -Sum).Sum
+"refused (429 or 403): $([int]$refused) of 100"
+if ([int]$saved -eq 0 -and [int]$refused -eq 100 -and [int]$edge -ge 1) { 'RESULT: PASS - every request in the burst was refused (edge first, Worker behind it) and nothing was saved' } else { 'RESULT: FAIL' }
