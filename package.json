@@ -12,7 +12,7 @@
     "test:app": "node --test workers/app/test/app.test.mjs"
   },
   "devDependencies": {
-    "wrangler": "4.176.0"
+    "wrangler": "4.177.0"
   },
   "allowScripts": {
     "esbuild@0.28.2": true,
