@@ -57,8 +57,34 @@ GET/POST to the AI tools server's own paths only (see `workers/ai-tools/README.m
 
 "Block all public functions": turned on only during an incident (see `docs/incident-plan.md`).
 
+## 5. HSTS for the whole domain (SSL/TLS setting, not a rule)
+
+The Workers send their own HSTS header, but pages that Cloudflare makes itself (the block page
+above, the Access sign-in redirect in front of the admin kit) only get one from this switch.
+Without it SSL Labs grades `admin.` A instead of A+ and the outside scan warns on every 403.
+
+Zone → **SSL/TLS** → **Edge Certificates** → **HTTP Strict Transport Security (HSTS)** → **Enable HSTS**:
+
+- **Enable HSTS** → On
+- **Max Age** → 6 months (SSL Labs needs 6 months or more for A+)
+- **Apply HSTS policy to subdomains** → On (every subdomain must serve HTTPS only; email-only
+  subdomains such as `mail.` have no website and are not affected)
+- **Preload** → Off (the browsers' built-in list is hard to leave; decide per app, later)
+- **No-Sniff header** → On
+
+Browsers that visit remember this for the max age, so turning it off later does not take effect
+at once. The health check (`health.yml`) fails if the header goes missing.
+
+Check after saving (PowerShell): both lines must show `max-age=15552000; includeSubDomains`.
+
+```
+curl.exe -sI https://admin.<your domain>/ | Select-String -Pattern strict-transport
+curl.exe -sI https://api.<your domain>/not-a-real-path | Select-String -Pattern strict-transport
+```
+
 ## History
 
 - Phase 3: API allow-list with `/health` and `/forms/sample`.
 - Phase 7 step 6: the customer account paths and the Send Email hook.
 - Phase 7 step 7: members, links, download and delete.
+- Phase 7 step 8: HSTS for the whole domain (section 5).

@@ -1,5 +1,6 @@
 # Weekly security check (Phase 5). Every Monday, checks the things that can stop quietly:
-# backups, the health check, scheduled workflows, update PRs, refused AI calls and new accounts.
+# backups, the health check, scheduled workflows, update PRs, refused AI calls, new staff or service
+# accounts (customer sign-ups are normal and not counted) and delete requests left waiting.
 # It opens an issue with the result, so watching the repository emails it to you every week:
 # if the weekly email stops coming, that is itself the alarm.
 # The repository is public, so the issue and the log show only PASS / ATTENTION per check,
@@ -80,20 +81,27 @@ jobs:
                 --jq '[.[] | select(.author.login | test("renovate")) | select((now - (.createdAt | fromdateiso8601)) > 2592000)] | length')
           if [ "$old" = "0" ]; then line "No update PR open over 30 days (C2)" PASS; else line "No update PR open over 30 days (C2)" ATTENTION; fi
 
-          # 5 and 6. Database: refused AI calls and new accounts in the last 7 days (read-only role).
+          # 5, 6 and 7. Database (read-only role): refused AI calls in the last 7 days; new Auth accounts in the
+          # last 7 days that are NOT customers (customers always get a customer profile at sign-up, so an
+          # account without one was made some other way: a staff or service account, or someone else);
+          # and "delete my account" requests waiting more than 7 days for an admin.
           if [ -z "${BACKUP_DATABASE_URL}" ] || [ "$bstate" = "disabled_manually" ]; then
             line "Database checks (database paused or not configured)" INFO
           else
             command -v psql >/dev/null || { sudo apt-get install -y -qq postgresql-client >/dev/null; }
             res=$(psql "$BACKUP_DATABASE_URL" -X -A -t -F ' ' -c "select
                     (select count(*) from audit.ai_calls where at > now() - interval '7 days' and not ok),
-                    (select count(*) from auth.users where created_at > now() - interval '7 days')" 2>/dev/null || echo fail)
+                    (select count(*) from auth.users u where u.created_at > now() - interval '7 days'
+                       and not exists (select 1 from app_private.customer_profiles p where p.user_id = u.id)),
+                    (select count(*) from app_private.delete_requests
+                       where status = 'requested' and requested_at <= now() - interval '7 days')" 2>/dev/null || echo fail)
             if [ "$res" = "fail" ]; then
               line "Database reachable for checks" ATTENTION
             else
               set -- $res
               if [ "$1" = "0" ]; then line "No refused AI calls this week" PASS; else line "Refused AI calls this week" ATTENTION; fi
-              if [ "$2" = "0" ]; then line "No new accounts this week" PASS; else line "New accounts this week" ATTENTION; fi
+              if [ "$2" = "0" ]; then line "No new staff or service accounts this week" PASS; else line "New staff or service accounts this week" ATTENTION; fi
+              if [ "$3" = "0" ]; then line "No delete request waiting over 7 days" PASS; else line "Delete requests waiting over 7 days" ATTENTION; fi
             fi
           fi
 
