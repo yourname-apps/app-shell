@@ -4,7 +4,7 @@
 -- Also: the module is off by default, customers see only their own, deletion leaves no person in the ledger.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(56);
+select plan(58);
 
 do $$ declare f regprocedure; begin for f in select p.oid::regprocedure from pg_proc p join pg_depend d on d.classid = 'pg_proc'::regclass and d.objid = p.oid and d.deptype = 'e' join pg_extension e on e.oid = d.refobjid and e.extname = 'pgtap' loop execute format('grant execute on function %s to authenticated, app_public, app_admin, app_read, app_write', f); end loop; end $$;
 grant usage on schema extensions to authenticated, app_public, app_admin, app_read, app_write;
@@ -157,6 +157,16 @@ select is(api.pay_event(jsonb_build_object('id', 'evt_test_invpd001', 'type', 'i
 reset role;
 select is((select request_id::text from app_private.billing_ledger where kind = 'invoice'), current_setting('t.co3')::jsonb ->> 'request_id',
   'the invoice line is tied to the subscription''s request');
+-- the next month's invoice arrives before Stripe's subscription event: its metadata still ties it to the plan
+set local role app_public;
+select is(api.pay_event(jsonb_build_object('id', 'evt_test_invpd002', 'type', 'invoice.paid',
+  'data', jsonb_build_object('object', jsonb_build_object('id', 'in_TESTearly001', 'amount_paid', 500, 'currency', 'usd',
+    'parent', jsonb_build_object('subscription_details', jsonb_build_object('subscription', 'sub_TESTnotyet01',
+      'metadata', jsonb_build_object('request_id', current_setting('t.co3')::jsonb ->> 'request_id'))))))),
+  'recorded', 'an invoice that arrives first is still recorded');
+reset role;
+select is((select price_key from app_private.billing_ledger where stripe_ref = 'in_TESTearly001'), 'sample_plan',
+  'and tied to its plan through the subscription''s metadata');
 
 set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"aaaaaaaa-0000-4000-8000-0000000000a1","role":"authenticated"}', true);
