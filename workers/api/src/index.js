@@ -5,6 +5,7 @@
 //   POST    /forms/sample  -> checks below, then api.submit_sample_form through the Data API
 //   /auth/*                -> customer accounts (src/auth.js): sign-up, sign-in, 2-step, resets, my account
 //   POST    /hooks/send-email -> Supabase's signed Send Email hook (src/hook.js): our own emails via the jobs queue
+//   POST    /hooks/stripe  -> Stripe's signed events (src/payments.js; only when the payments module is built in)
 //   anything else          -> 404
 // Step 7: a daily run (Cron Trigger "41 10 * * *") calls api.daily_maintenance as the service account:
 //   invites older than 7 days end, delete requests left 30 days are deleted (the customer gets an email),
@@ -17,10 +18,12 @@
 //   TURNSTILE_SECRET, SUPABASE_PUBLISHABLE_KEY, SERVICE_EMAIL, SERVICE_PASSWORD (Worker secrets)
 //   FORM_LIMITER (rate-limit binding in wrangler.jsonc)
 //   Step 6: APP_ORIGIN (var) · SEND_EMAIL_HOOK_SECRET (Worker secret) · JOBS (queue) · AUTH_LIMITER, SIGNIN_LIMITER
+//   Phase 8 (only with payments on): STRIPE_KEY, STRIPE_WEBHOOK_SECRET (Worker secrets) · STRIPE_LIVE (var)
 // Logs carry a request ID, the path, the status and a short reason. Never names, emails or messages (C4).
 
 import { handleAuth } from './auth.js';
 import { sendEmailHook } from './hook.js';
+import * as pay from '#payments';   // payments.js, or payments-off.js when the module is off (wrangler alias)
 
 const MAX_BODY_BYTES = 10_000;
 const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
@@ -95,6 +98,10 @@ export default {
       }
       if (url.pathname.startsWith('/auth/')) return await handleAuth(request, env, ctx, url.pathname, rid, log);
       if (url.pathname === '/hooks/send-email') return await sendEmailHook(request, env, log);
+      if (url.pathname === '/hooks/stripe') {              // Phase 8: only when the payments module is built in
+        if (!pay.enabled) { log(404, 'not_found'); return json(404, { error: 'not_found' }, {}, rid); }
+        return await pay.stripeWebhook(request, env, log, rid);
+      }
       if (url.pathname !== '/forms/sample') { log(404, 'not_found'); return json(404, { error: 'not_found' }, {}, rid); }
 
       // 1. Only our own sites may use the form (CORS). No Origin header = not a browser on our site = refused.
@@ -163,7 +170,9 @@ export default {
         await env.JOBS.send({ id: crypto.randomUUID(), type: 'owner_email', template: 'owner_delete_reminder',
           data: { count: Number(d.overdue) } });
       }
-      log('done', { invites_ended: d.invites_ended, overdue: d.overdue, auto_deleted: d.auto_deleted, archive_purged: d.archive_purged });
+      let expired;
+      if (pay.enabled) expired = (await pay.payDaily(env, token)).expired_checkouts;   // Phase 8: unfinished checkouts
+      log('done', { invites_ended: d.invites_ended, overdue: d.overdue, auto_deleted: d.auto_deleted, archive_purged: d.archive_purged, expired_checkouts: expired });
     } catch (e) {
       log('failed');
       throw e;                                                           // a failed run shows as failed in Cloudflare

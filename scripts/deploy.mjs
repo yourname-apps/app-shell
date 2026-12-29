@@ -79,6 +79,12 @@ if (!only || only === 'jobs') {
       SUPPORT_EMAIL: supportEmail };                           // named in the delete emails
   }));
 }
+// Phase 8: payments are OFF unless shell.local.json says { "payments": { "enabled": true } }.
+const payments = !!(local.payments && local.payments.enabled === true);
+const paymentsLive = !!(local.payments && local.payments.live === true);
+if (paymentsLive && !payments) fail(`${LOCAL}: "payments.live" needs "payments.enabled" too.`);
+console.log(`Payments module: ${payments ? (paymentsLive ? 'ON (live mode)' : 'ON (Stripe sandbox)') : 'off'}`);
+
 if (!only || only === 'api') {
   const origins = Array.isArray(local.allowedOrigins) && local.allowedOrigins.length ? local.allowedOrigins : [`https://${domain}`];
   workers.push(build('workers/api', `api.${domain}`, (cfg) => {
@@ -86,6 +92,10 @@ if (!only || only === 'api') {
       ALLOWED_ORIGINS: origins.join(','),   // the only sites allowed to call the API (CORS)
       APP_ORIGIN: `https://app.${domain}`,  // the only site allowed to use /auth/* (customer accounts)
       SUPABASE_URL: supabaseUrl };          // where the Data API lives (not a secret; the keys are Worker secrets)
+    // Phase 8: which file '#payments' is. Off (the default) = src/payments-off.js, so the Worker holds no payment
+    // code at all; on = src/payments.js, which needs the Stripe secrets (see workers/api/README.md).
+    cfg.alias = { ...(cfg.alias || {}), '#payments': payments ? './src/payments.js' : './src/payments-off.js' };
+    if (payments) cfg.vars.STRIPE_LIVE = paymentsLive ? 'true' : 'false';   // events from the other mode are refused
   }));
 }
 // Step 6: the customer pages. The Turnstile site key is public, but per app, so it stays in shell.local.json.

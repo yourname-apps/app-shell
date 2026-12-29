@@ -76,8 +76,10 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+      # All API Worker tests: forms, customer accounts (until Phase 8 only index.test.mjs ran here), and the
+      # payments module both built in and switched off. npm only runs the script; nothing is installed.
       - name: Run the API Worker tests (Node's built-in test runner, nothing to install)
-        run: node --test workers/api/test/index.test.mjs
+        run: npm run test:worker
 
   tools-tests:
     name: tools-tests

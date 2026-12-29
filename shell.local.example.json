@@ -7,5 +7,6 @@
   "adminAccessAud": "AUD-TAG-OF-THE-ADMIN-KIT-ACCESS-APP",
   "mailFrom": "no-reply@mail.example.com",
   "turnstileSiteKey": "0x-YOUR-TURNSTILE-SITE-KEY",
-  "supportEmail": "help@example.com"
+  "supportEmail": "help@example.com",
+  "payments": { "enabled": false, "live": false }
 }
