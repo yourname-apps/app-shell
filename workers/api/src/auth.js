@@ -26,6 +26,7 @@
 //   POST /auth/links/end         { id }
 //   POST /auth/export            { password, code? }                         -> my data as JSON, nothing stored
 //   POST /auth/delete            { password, code? }                         -> locked at once; an admin decides
+// Phase 8 (optional payments module, src/payments.js): /auth/pay/prices, /auth/pay/mine, /auth/pay/checkout, /auth/pay/portal
 //
 // Sessions (S11) live in locked cookies on api.<domain> only: HttpOnly (page scripts can't read them),
 // Secure, SameSite=Strict, __Host- (no other subdomain can set or read them).
@@ -41,6 +42,7 @@
 
 import { BASE_HEADERS, turnstileOk, serviceToken } from './index.js';
 import { isLeaked, CheckUnavailable } from './hibp.js';
+import * as pay from '#payments';
 
 const SESSION_MAX = 3600;        // access cookie never outlives the token
 const IDLE_MAX = 1800;           // 30 minutes without a request = signed out
@@ -160,6 +162,13 @@ export async function handleAuth(request, env, ctx, path, rid, log) {
       return null;                                                  // idle cookie gone = signed out
     }
     return { access, set, user: claims(access).sub || null };
+  }
+
+  // Phase 8, payments (optional module). '#payments' is the real module only when the app turns payments on
+  // (scripts/deploy.mjs); otherwise it is src/payments-off.js, the Worker holds no payment code, and these paths answer 404.
+  if (path.startsWith('/auth/pay/')) {
+    if (!pay.enabled) return send(404, { error: 'not_found' }, [], 'not_found');
+    return pay.handlePay({ request, env, path, send, session, rpc, dbError, limit, ip, SESSION_CLEAR });
   }
 
   // GET /auth/me

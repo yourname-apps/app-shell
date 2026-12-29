@@ -43,3 +43,26 @@ Listed here by name only, never their values. None yet.
   requests left 30 days (and emails those customers), clears archive entries older than 2 years,
   and emails the owner a count of requests waiting 7 days or more.
 - New paths must also be added to the edge allow-list: see `docs/edge-rules.md`.
+
+## Payments (Phase 8, optional module, OFF by default)
+- Switch: `"payments": { "enabled": true }` in `shell.local.json` (and `"live": true` only in a real app's
+  production). `scripts/deploy.mjs` then points `#payments` at `src/payments.js`; otherwise at
+  `src/payments-off.js`, so **the deployed Worker contains no payment code** and the paths answer 404.
+  The database side is switched separately, once per project, in the SQL editor:
+  `select app_private.module_set('payments', true);`
+- Customer routes (signed in, same checks as every `/auth/*` call): `GET /auth/pay/prices`,
+  `GET /auth/pay/mine`, `POST /auth/pay/checkout { price, member?, adult?, turnstile }`,
+  `POST /auth/pay/portal`. The browser sends only the app's price key; the Stripe price comes from the
+  database (P3). Customers pay and manage cards only on Stripe's hosted pages (P1).
+- `POST /hooks/stripe`: Stripe's events. Signature (HMAC-SHA256 over `t.body`, 5-minute window) is
+  checked before anything else; events from the other mode (live vs sandbox) are refused; the database
+  records each event once and only then changes access (P2, P4).
+- Secrets (Worker secrets, never in the repo): `STRIPE_KEY` = a **restricted** key (`rk_…`) with only
+  **Checkout Sessions: Write** and **Customer portal: Write** (add a permission only if the key's request
+  log shows a refusal; **Refunds: None**, P5), `STRIPE_WEBHOOK_SECRET` = the endpoint's signing secret
+  (`whsec_…`). Var: `STRIPE_LIVE` (set by the deploy script).
+- Stripe events to send to the endpoint: `checkout.session.completed`, `checkout.session.async_payment_succeeded`,
+  `checkout.session.expired`, `customer.subscription.created`, `customer.subscription.updated`,
+  `customer.subscription.deleted`, `invoice.paid`, `charge.refunded`, `charge.dispute.created`.
+- Edge allow-list: add `/auth/pay/*` and `POST /hooks/stripe` only for apps with payments on
+  (`docs/edge-rules.md`).
