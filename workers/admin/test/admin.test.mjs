@@ -357,3 +357,35 @@ test('delete requests: bad ids, other sites and database refusals send nothing',
   assert.equal((await run(post('/api/deletes/delete', { id: 7 }), e)).status, 400);
   assert.equal(jobs.length, 0);
 });
+
+// ---------- Phase 8: payments (only when the app turns them on)
+const PRICE = { key: 'sample_plan', name: 'Sample plan', stripe_price: 'price_TESTplan0001', mode: 'subscription', interval: 'month',
+  amount_cents: 500, currency: 'usd', grants: 'sample_plan', active: true };
+
+test('payments off (default): the Payments routes answer 404 and the database is never called', async () => {
+  assert.equal((await run(req('/api/payments'))).status, 404);
+  assert.equal((await run(post('/api/prices/save', PRICE))).status, 404);
+  assert.equal(rpcCalls.length, 0);
+});
+
+test('payments on: read with the signed-in admin; saving a price calls admin_price_save', async () => {
+  const e = env({ PAYMENTS: 'true' });
+  dbReply = () => new Response(JSON.stringify({ enabled: true, prices: [], recent: [], totals_30d: [], active_subscriptions: 0, events: [] }), { status: 200 });
+  assert.equal((await run(req('/api/payments'), e)).status, 200);
+  assert.deepEqual(rpcCalls.at(-1), { fn: 'admin_payments', body: { p_actor: 'owner@example.com' } });
+  dbReply = () => new Response(null, { status: 204 });
+  assert.equal((await run(post('/api/prices/save', PRICE), e)).status, 200);
+  assert.deepEqual(rpcCalls.at(-1), { fn: 'admin_price_save', body: { p_actor: 'owner@example.com', p_key: 'sample_plan', p_name: 'Sample plan',
+    p_stripe_price: 'price_TESTplan0001', p_mode: 'subscription', p_amount_cents: 500, p_currency: 'usd', p_interval: 'month',
+    p_grants: 'sample_plan', p_active: true } });
+});
+
+test('payments on: bad prices and other sites are refused before the database', async () => {
+  const e = env({ PAYMENTS: 'true' });
+  for (const bad of [{ stripe_price: 'sk_live_oops' }, { amount_cents: 1 }, { amount_cents: 5.5 }, { mode: 'payment', interval: 'month' },
+    { interval: null }, { currency: 'USD$' }, { key: 'Bad Key' }, { active: 'yes' }]) {
+    assert.equal((await run(post('/api/prices/save', { ...PRICE, ...bad }), e)).status, 400, JSON.stringify(bad));
+  }
+  assert.equal((await run(post('/api/prices/save', PRICE, { origin: 'https://evil.example' }), e)).status, 403);
+  assert.equal(rpcCalls.length, 0);
+});

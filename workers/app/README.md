@@ -28,3 +28,12 @@ From `shell.local.json` via `scripts/deploy.mjs`: `domain` (gives `app.` and `ap
 My account also has: People I look after (members), Linked accounts (invite, accept, end), and My data
 (download as `my-data.json`, delete my account). After a delete request, or when a locked account signs
 in, the page shows "the admin is checking this request; 3 days to restore" with the support address.
+
+## Payments (Phase 8, optional module, OFF by default)
+- `/config.json` says `"payments": true` only when `shell.local.json` turns payments on (deploy sets `PAYMENTS`).
+- Then the account page shows **Purchases and plans**: prices, Buy / Subscribe (for me or a member I may pay
+  for), what's active, my purchases, and **Manage cards, invoices and plans** (Stripe's portal).
+- The page sends only the price key and a Turnstile token; it leaves only for `checkout.stripe.com` or
+  `billing.stripe.com` (checked before leaving). The CSP still lets it talk only to itself and the API.
+- `/pay/done` (Stripe's return address) shows "waiting for Stripe to confirm" and asks the API until the
+  purchase appears; it grants nothing by itself (P4). `/pay` (cancel and portal return) opens the account.

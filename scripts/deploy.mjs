@@ -108,7 +108,8 @@ if (!only || only === 'app') {
     cfg.vars = { ...(cfg.vars || {}),
       API_ORIGIN: `https://api.${domain}`,  // the pages may only talk to this API (CSP connect-src)
       TURNSTILE_SITE_KEY: siteKey,          // public: shown to the browser for the bot check
-      SUPPORT_EMAIL: supportEmail };        // shown on the locked-account page
+      SUPPORT_EMAIL: supportEmail,          // shown on the locked-account page
+      PAYMENTS: payments ? 'true' : 'false' };   // Phase 8: shows the payments card
   }));
 }
 // Phase 7: staff sign in through Cloudflare Access. The AI tools use an Access for SaaS (OIDC) app;
@@ -145,6 +146,7 @@ if (!only || only === 'admin') {
       APP_ORIGIN: `https://app.${domain}`,             // links in the emails it queues (restored account)
       ACCESS_TEAM: new URL(accessBase).origin,         // who signs the Access tokens (issuer)
       ACCESS_AUD: aud,                                 // which Access app the token must be for
+      PAYMENTS: payments ? 'true' : 'false',           // Phase 8: the Payments tab (read payments, keep the price list)
       SUPABASE_URL: supabaseUrl };
   }));
 }

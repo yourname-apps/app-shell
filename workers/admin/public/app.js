@@ -37,6 +37,11 @@
       asked: 'Asked', auto: 'Auto-delete', restore: 'Restore', deleteNow: 'Delete now', confirmDelete: 'Delete this account for good? Only the name and email stay, for 2 years.',
       archiveTitle: 'Deleted (name and email only, kept 2 years; admins only)', deletedOn: 'Deleted', purge: 'Forgotten on',
       noRequests: 'No requests waiting.', noArchive: 'Nobody deleted yet.', restored: 'Restored. The customer was emailed.', deletedDone: 'Deleted. The customer was emailed.',
+      payments: 'Payments', payNote: 'Read only. Customers pay on Stripe’s pages; refunds are made in the Stripe dashboard. Access changes only when Stripe’s signed event arrives.',
+      recent: 'Recent', kind: 'Kind', product: 'Product', customer: 'Customer', amount: 'Amount', pricesTitle: 'Price list', priceKey: 'Key (e.g. sample_plan)',
+      grants: 'Unlocks', active: 'Active', stripePrice: 'Stripe price id (price_…)', amountPh: 'Amount, e.g. 5.00', eventsTitle: 'Last Stripe events',
+      last30: 'Last 30 days', activeSubs: 'Active plans', noPayments: 'No payments yet.', noPrices: 'No prices yet.', priceSaved: 'Price saved.',
+      kinds: { payment: 'payment', invoice: 'plan payment', refund: 'refund', dispute: 'dispute' }, yes: 'yes', no: 'no',
     },
     es: {
       people: 'Personas', roles: 'Roles', activity: 'Actividad IA', signout: 'Cerrar sesión',
@@ -69,6 +74,11 @@
       asked: 'Pedida', auto: 'Se elimina sola', restore: 'Restablecer', deleteNow: 'Eliminar ahora', confirmDelete: '¿Eliminar esta cuenta para siempre? Solo quedan el nombre y el correo, durante 2 años.',
       archiveTitle: 'Eliminadas (solo nombre y correo, 2 años; solo administradores)', deletedOn: 'Eliminada', purge: 'Se olvida el',
       noRequests: 'No hay solicitudes pendientes.', noArchive: 'Todavía no se eliminó a nadie.', restored: 'Restablecida. Se avisó al cliente por correo.', deletedDone: 'Eliminada. Se avisó al cliente por correo.',
+      payments: 'Pagos', payNote: 'Solo lectura. Los clientes pagan en las páginas de Stripe; los reembolsos se hacen en el panel de Stripe. El acceso cambia solo cuando llega el evento firmado de Stripe.',
+      recent: 'Recientes', kind: 'Tipo', product: 'Producto', customer: 'Cliente', amount: 'Importe', pricesTitle: 'Lista de precios', priceKey: 'Clave (ej. sample_plan)',
+      grants: 'Desbloquea', active: 'Activo', stripePrice: 'Id de precio de Stripe (price_…)', amountPh: 'Importe, ej. 5.00', eventsTitle: 'Últimos eventos de Stripe',
+      last30: 'Últimos 30 días', activeSubs: 'Planes activos', noPayments: 'Todavía no hay pagos.', noPrices: 'Todavía no hay precios.', priceSaved: 'Precio guardado.',
+      kinds: { payment: 'pago', invoice: 'pago de plan', refund: 'reembolso', dispute: 'disputa' }, yes: 'sí', no: 'no',
     },
   };
   // Spanish for the database's most common refusals (anything else is shown as the server sent it).
@@ -330,13 +340,74 @@
     });
   }
 
+  // ------------------------------------------------------------ payments (Phase 8; the tab appears only when payments are on)
+  function money(cents, cur) {
+    try { return new Intl.NumberFormat(lang, { style: 'currency', currency: String(cur || 'usd').toUpperCase() }).format(cents / 100); }
+    catch (e) { return (cents / 100).toFixed(2) + ' ' + String(cur || ''); }
+  }
+  function emptyRow(tbody, cols, key) { var tr = el('tr'), td = el('td', 'muted', t(key)); td.colSpan = cols; tr.appendChild(td); tbody.appendChild(tr); }
+  function loadPayments(firstCheck) {
+    return call('GET', '/api/payments').then(function (res) {
+      var tabBtn = document.querySelector('.tab[data-t="payments"]');
+      if (!res.ok) { if (firstCheck) { tabBtn.hidden = true; pill(); } else showError(res.error || t('failed')); return; }
+      tabBtn.hidden = false; pill();
+      if (firstCheck) return;
+      var d = res.data, tot = $('payTotals'); tot.textContent = '';
+      var sums = {};
+      (d.totals_30d || []).forEach(function (x) { sums[x.currency] = (sums[x.currency] || 0) + Number(x.amount_cents); });
+      Object.keys(sums).forEach(function (c) { tot.appendChild(el('span', 'chip', t('last30') + ': ' + money(sums[c], c))); });
+      tot.appendChild(el('span', 'chip', t('activeSubs') + ': ' + d.active_subscriptions));
+      var rows = $('payRows'); rows.textContent = '';
+      if (!(d.recent || []).length) emptyRow(rows, 5, 'noPayments');
+      (d.recent || []).forEach(function (r) {
+        var tr = el('tr');
+        tr.appendChild(el('td', null, day(r.at))); tr.appendChild(el('td', null, (TXT[lang].kinds || TXT.en.kinds)[r.kind] || r.kind));
+        tr.appendChild(el('td', null, r.product || '')); tr.appendChild(el('td', 'muted', r.customer || ''));
+        tr.appendChild(el('td', 'c', money(r.amount_cents, r.currency))); rows.appendChild(tr);
+      });
+      var pr = $('priceRows'); pr.textContent = '';
+      if (!(d.prices || []).length) emptyRow(pr, 5, 'noPrices');
+      (d.prices || []).forEach(function (p) {
+        var tr = el('tr'), k = el('td');
+        k.appendChild(el('div', null, p.key)); k.appendChild(el('div', 'muted', p.stripe_price_id));
+        tr.appendChild(k); tr.appendChild(el('td', null, p.product_name));
+        tr.appendChild(el('td', 'c', money(p.amount_cents, p.currency) + (p.billing_interval ? ' / ' + p.billing_interval : '')));
+        tr.appendChild(el('td', null, p.grants)); tr.appendChild(el('td', null, p.active ? t('yes') : t('no')));
+        tr.addEventListener('click', function () {
+          $('prKey').value = p.key; $('prName').value = p.product_name; $('prStripe').value = p.stripe_price_id;
+          $('prMode').value = p.mode === 'payment' ? 'payment' : p.billing_interval; $('prAmount').value = (p.amount_cents / 100).toFixed(2);
+          $('prCur').value = p.currency; $('prGrants').value = p.grants; $('prActive').checked = !!p.active;
+        });
+        pr.appendChild(tr);
+      });
+      var ev = $('evRows'); ev.textContent = '';
+      (d.events || []).forEach(function (x) {
+        var tr = el('tr'); tr.appendChild(el('td', null, day(x.at))); tr.appendChild(el('td', null, x.type));
+        tr.appendChild(el('td', 'muted', x.result + (x.livemode ? '' : ' · test'))); ev.appendChild(tr);
+      });
+    });
+  }
+  $('priceForm').addEventListener('submit', function (e) {
+    e.preventDefault(); $('priceErr').textContent = '';
+    var mode = $('prMode').value, amount = Math.round(Number(String($('prAmount').value).replace(',', '.')) * 100);
+    var body = { key: $('prKey').value.trim(), name: $('prName').value.trim(), stripe_price: $('prStripe').value.trim(),
+      mode: mode === 'payment' ? 'payment' : 'subscription', interval: mode === 'payment' ? null : mode,
+      amount_cents: amount, currency: $('prCur').value.trim().toLowerCase(), grants: $('prGrants').value.trim() || $('prKey').value.trim(),
+      active: $('prActive').checked };
+    call('POST', '/api/prices/save', body).then(function (res) {
+      if (!res.ok) { $('priceErr').textContent = res.error || t('failed'); return; }
+      toast(t('priceSaved')); loadPayments();
+    });
+  });
+
   // ------------------------------------------------------------ tabs, language, start
   function showTab(name) {
     tab = name;
     all('.tab').forEach(function (b) { var on = b.dataset.t === name; b.classList.toggle('on', on); b.setAttribute('aria-selected', on ? 'true' : 'false'); });
-    ['people', 'roles', 'activity', 'deletes'].forEach(function (id) { $(id).hidden = id !== name; });
+    ['people', 'roles', 'activity', 'deletes', 'payments'].forEach(function (id) { $(id).hidden = id !== name; });
     if (name === 'activity') loadActivity();
     if (name === 'deletes') loadDeletes();
+    if (name === 'payments') loadPayments();
     pill();
   }
   all('.tab').forEach(function (b) { b.addEventListener('click', function () { showTab(b.dataset.t); }); });
@@ -347,7 +418,7 @@
     all('[data-i]').forEach(function (e) { e.textContent = t(e.dataset.i); });
     all('[data-ph]').forEach(function (e) { e.placeholder = t(e.dataset.ph); });
     all('.lang button').forEach(function (b) { b.classList.toggle('on', b.dataset.l === l); });
-    renderAll(); if (tab === 'activity') loadActivity(); if (tab === 'deletes') loadDeletes(); pill();
+    renderAll(); if (tab === 'activity') loadActivity(); if (tab === 'deletes') loadDeletes(); if (tab === 'payments') loadPayments(); pill();
   }
   all('.lang button').forEach(function (b) { b.addEventListener('click', function () { setLang(b.dataset.l); }); });
 
@@ -365,4 +436,5 @@
   $('me').textContent = t('loading');
   setLang(lang);
   load();
+  loadPayments(true);                       // shows the Payments tab only if payments are on
 })();
