@@ -167,7 +167,7 @@
       if (!res.ok) {
         me = null;
         if (res.data && res.data.error === 'account_locked') { showLocked(); return false; }
-        if (view === 'account' || view === 'loading') show('signin', true);
+        if (view === 'account' || view === 'loading' || view === 'paydone') show('signin', true);
         return false;
       }
       me = res.data;
@@ -543,7 +543,8 @@
   });
   $('signout').addEventListener('click', function () { signOut(); });
   $('pay-portal').addEventListener('click', function () { portal(); });
-  $('done-back').addEventListener('click', function () { loadMe(); });
+  // A full page load of /account: works even if the session ended while the person was on Stripe (then: sign in).
+  $('done-back').addEventListener('click', function () { window.location.assign('/account'); });
   all('[data-go]').forEach(function (a) {
     a.addEventListener('click', function (ev) { ev.preventDefault(); msg(''); show(a.getAttribute('data-go'), true); });
   });
