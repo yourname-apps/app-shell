@@ -45,6 +45,37 @@ curl.exe -s -w "`n%{http_code}`n" -H "Origin: https://app.<your domain>" https:/
 curl.exe -s -w "`n%{http_code}`n" https://api.<your domain>/auth/nothing | Select-Object -Last 3
 ```
 
+### 1b. Only for apps with the payments module on (Phase 8)
+
+Five more paths, and only when `shell.local.json` has `"payments": { "enabled": true }`: an app
+without payments keeps the expression above, so these paths stay blocked at the edge.
+
+| Method | Paths |
+| --- | --- |
+| GET | `/auth/pay/prices`, `/auth/pay/mine` |
+| POST, OPTIONS | `/auth/pay/checkout`, `/auth/pay/portal` |
+| POST | `/hooks/stripe` (Stripe's events; signed) |
+
+Expression with payments:
+
+```
+(http.host eq "api.<your domain>" and not (
+  (http.request.method eq "GET" and http.request.uri.path in {"/health" "/auth/me" "/auth/members" "/auth/links"
+      "/auth/pay/prices" "/auth/pay/mine"})
+  or (http.request.method in {"POST" "OPTIONS"} and http.request.uri.path in {"/forms/sample"
+      "/auth/signup" "/auth/confirm" "/auth/signin" "/auth/mfa/verify" "/auth/signout" "/auth/me"
+      "/auth/password/forgot" "/auth/password/reset" "/auth/password/change"
+      "/auth/mfa/enroll" "/auth/mfa/enroll/verify" "/auth/mfa/disable"
+      "/auth/members/add" "/auth/members/update" "/auth/members/remove"
+      "/auth/links/invite" "/auth/links/respond" "/auth/links/end" "/auth/export" "/auth/delete"
+      "/auth/pay/checkout" "/auth/pay/portal"})
+  or (http.request.method eq "POST" and http.request.uri.path in {"/hooks/send-email" "/hooks/stripe"})
+))
+```
+
+Check after saving: `/hooks/stripe` without a signature answers the Worker's JSON
+`{"error":"bad_signature"}` and 400; `/auth/pay/prices` with the app's Origin answers `signed_out` and 401.
+
 ## 2. Forms burst limit (rate-limiting rule, the free plan's one)
 
 URI path starts with `/forms/`, counted per IP, 10 requests per 10 seconds, action Block for 10 seconds.
@@ -88,3 +119,4 @@ curl.exe -sI https://api.<your domain>/not-a-real-path | Select-String -Pattern 
 - Phase 7 step 6: the customer account paths and the Send Email hook.
 - Phase 7 step 7: members, links, download and delete.
 - Phase 7 step 8: HSTS for the whole domain (section 5).
+- Phase 8 step 6: the payment paths (section 1b), for apps with payments on.
