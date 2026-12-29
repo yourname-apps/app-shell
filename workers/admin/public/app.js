@@ -396,9 +396,14 @@
       active: $('prActive').checked };
     call('POST', '/api/prices/save', body).then(function (res) {
       if (!res.ok) { $('priceErr').textContent = res.error || t('failed'); return; }
-      toast(t('priceSaved')); loadPayments();
+      toast(t('priceSaved')); clearPriceForm(); loadPayments();
     });
   });
+  // After a save the form starts empty again, ready for the next price (clicking a row fills it to edit).
+  function clearPriceForm() {
+    ['prKey', 'prName', 'prStripe', 'prAmount', 'prGrants'].forEach(function (id) { $(id).value = ''; });
+    $('prMode').value = 'payment'; $('prCur').value = 'usd'; $('prActive').checked = true;
+  }
 
   // ------------------------------------------------------------ tabs, language, start
   function showTab(name) {
