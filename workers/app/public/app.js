@@ -34,7 +34,7 @@
       historyTitle: 'Recent activity', signout: 'Sign out', saved: 'Saved.',
       payTitle: 'Purchases and plans', payFor: 'Pay for', payMe: 'Me', payBuy: 'Buy', paySubscribe: 'Subscribe', payPerMonth: '/ month', payPerYear: '/ year',
       payHistory: 'My purchases', payNone: 'Nothing yet.', payAccessNone: 'No active purchases or plans.', payUntil: 'until', payForever: 'no end date',
-      payPortal: 'Manage cards, invoices and plans', payNote: 'Payment happens on Stripe’s secure page. We never see or keep your card.', payFor2: 'for',
+      payPortal: 'Manage cards, invoices and plans', payNote: 'Payment happens on Stripe’s secure page. We never see or keep your card.', payFor2: 'for', payRefunded: 'refunded', payRefundedPart: 'partly refunded',
       payGoing: 'Opening Stripe’s secure page…', doneTitle: 'Thank you', doneWaiting: 'Waiting for Stripe to confirm your payment. This page updates by itself.',
       doneOk: 'Payment confirmed. It now shows in your account.', doneSlow: 'Stripe hasn’t confirmed it yet. Nothing more to do: it shows in your account as soon as it arrives.',
       doneBack: 'Back to my account',
@@ -84,7 +84,7 @@
       historyTitle: 'Actividad reciente', signout: 'Cerrar sesión', saved: 'Guardado.',
       payTitle: 'Compras y planes', payFor: 'Pagar por', payMe: 'Yo', payBuy: 'Comprar', paySubscribe: 'Suscribirme', payPerMonth: '/ mes', payPerYear: '/ año',
       payHistory: 'Mis compras', payNone: 'Todavía nada.', payAccessNone: 'No hay compras ni planes activos.', payUntil: 'hasta', payForever: 'sin fecha de fin',
-      payPortal: 'Gestionar tarjetas, facturas y planes', payNote: 'El pago se hace en la página segura de Stripe. Nunca vemos ni guardamos tu tarjeta.', payFor2: 'para',
+      payPortal: 'Gestionar tarjetas, facturas y planes', payNote: 'El pago se hace en la página segura de Stripe. Nunca vemos ni guardamos tu tarjeta.', payFor2: 'para', payRefunded: 'reembolsado', payRefundedPart: 'reembolso parcial',
       payGoing: 'Abriendo la página segura de Stripe…', doneTitle: 'Gracias', doneWaiting: 'Esperando que Stripe confirme tu pago. Esta página se actualiza sola.',
       doneOk: 'Pago confirmado. Ya aparece en tu cuenta.', doneSlow: 'Stripe todavía no lo confirmó. No tienes que hacer nada: aparecerá en tu cuenta en cuanto llegue.',
       doneBack: 'Volver a mi cuenta',
@@ -298,7 +298,8 @@
     if (!ps.length) hl.appendChild(el('li', t('payNone'), 'hint'));
     ps.forEach(function (p) {
       var li = el('li'), who = el('span', p.product, 'who');
-      who.appendChild(el('span', day(p.at) + ' · ' + money(p.amount_cents, p.currency) + ' · ' + t('payFor2') + ' ' + (p.for === 'me' ? t('payMe') : whoFor(p.for)), 'sub'));
+      who.appendChild(el('span', day(p.at) + ' · ' + money(p.amount_cents, p.currency) + ' · ' + t('payFor2') + ' ' + (p.for === 'me' ? t('payMe') : whoFor(p.for)) +
+        (p.refunded === 'full' ? ' · ' + t('payRefunded') : p.refunded === 'partial' ? ' · ' + t('payRefundedPart') : ''), 'sub'));
       li.appendChild(who); hl.appendChild(li);
     });
     $('pay-portal').hidden = !(mine && mine.has_billing);
