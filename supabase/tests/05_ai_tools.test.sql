@@ -32,7 +32,7 @@ select app_private.bootstrap_owner('owner@example.com', 'Test Owner');
 set local role app_read;
 
 -- 4. describe lists the test table
-select is(api.ai_describe('owner@example.com') -> 0 ->> 'table', 'sample_items', 'describe: lists sample_items');
+select ok(api.ai_describe('owner@example.com') @> '[{"table":"sample_items"}]', 'describe: lists sample_items');
 
 -- 5. query reads rows through the view
 select is(jsonb_array_length(api.ai_query('owner@example.com', 'sample_items')), 2, 'query: reads the 2 rows');
