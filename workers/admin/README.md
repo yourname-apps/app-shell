@@ -39,3 +39,10 @@ deleted customers (name and email only, admins only, forgotten after 2 years). S
 ## Remember
 Adding or removing a person here does not change Cloudflare Access: also add or remove their email
 in the Access rule group (`staff` or `staff-admins`).
+
+## Payments tab (Phase 8, optional module, OFF by default)
+- Only when the deploy sets `PAYMENTS=true` (payments on in `shell.local.json`); otherwise `/api/payments`
+  and `/api/prices/save` answer 404 and the page hides the tab.
+- Read only: 30-day totals, active plans, the last 50 ledger lines (with the customer's name, admins only)
+  and the last Stripe events. The price list can be kept here (`admin_price_save`, audited).
+- Refunds and disputes are handled in the Stripe dashboard; the ledger records them when Stripe's event arrives.

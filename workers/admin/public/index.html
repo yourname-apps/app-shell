@@ -19,6 +19,7 @@
     <button class="tab" role="tab" aria-selected="false" data-t="roles" data-i="roles">Roles</button>
     <button class="tab" role="tab" aria-selected="false" data-t="activity" data-i="activity">AI activity</button>
     <button class="tab" role="tab" aria-selected="false" data-t="deletes" data-i="deletes">Delete requests</button>
+    <button class="tab" role="tab" aria-selected="false" data-t="payments" data-i="payments" hidden>Payments</button>
   </nav>
   <span class="sp"></span>
   <span class="me"><span class="dot" aria-hidden="true"></span><span id="me">…</span></span>
@@ -80,6 +81,31 @@
     <div class="lbl" data-i="archiveTitle">Deleted (name and email only, kept 2 years; admins only)</div>
     <div class="panel"><table><thead><tr><th data-i="who">Who</th><th data-i="deletedOn">Deleted</th><th data-i="purge">Forgotten on</th></tr></thead>
     <tbody id="arcRows"></tbody></table></div>
+  </section>
+  <section id="payments" hidden>
+    <div class="note"><span aria-hidden="true">💳</span> <span data-i="payNote">Read only. Customers pay on Stripe's pages; refunds are made in the Stripe dashboard. Access changes only when Stripe's signed event arrives.</span></div>
+    <div class="row" id="payTotals"></div>
+    <div class="lbl" data-i="recent">Recent</div>
+    <div class="panel"><table><thead><tr><th data-i="when">When</th><th data-i="kind">Kind</th><th data-i="product">Product</th><th data-i="customer">Customer</th><th class="c" data-i="amount">Amount</th></tr></thead>
+    <tbody id="payRows"></tbody></table></div>
+    <div class="lbl" data-i="pricesTitle">Price list</div>
+    <div class="panel"><table><thead><tr><th data-i="priceKey">Key</th><th data-i="product">Product</th><th class="c" data-i="amount">Amount</th><th data-i="grants">Unlocks</th><th data-i="active">Active</th></tr></thead>
+    <tbody id="priceRows"></tbody></table></div>
+    <form class="row" id="priceForm" autocomplete="off" novalidate>
+      <input class="s" id="prKey" maxlength="40" data-ph="priceKey" aria-label="Key">
+      <input class="s" id="prName" maxlength="80" data-ph="product" aria-label="Product">
+      <input class="s" id="prStripe" maxlength="80" data-ph="stripePrice" aria-label="Stripe price id">
+      <select class="s" id="prMode" aria-label="Mode"><option value="payment">one-time</option><option value="month">monthly</option><option value="year">yearly</option></select>
+      <input class="s" id="prAmount" inputmode="decimal" maxlength="12" data-ph="amountPh" aria-label="Amount">
+      <input class="s" id="prCur" maxlength="3" value="usd" aria-label="Currency">
+      <input class="s" id="prGrants" maxlength="40" data-ph="grants" aria-label="Unlocks">
+      <label><input type="checkbox" id="prActive" checked> <span data-i="active">Active</span></label>
+      <button class="btn" type="submit" data-i="save">Save</button>
+    </form>
+    <div class="ferr" id="priceErr" aria-live="polite"></div>
+    <div class="lbl" data-i="eventsTitle">Last Stripe events</div>
+    <div class="panel"><table><thead><tr><th data-i="when">When</th><th data-i="kind">Kind</th><th data-i="res">Result</th></tr></thead>
+    <tbody id="evRows"></tbody></table></div>
   </section>
 </main>
 <div class="toast" id="toast" aria-live="polite" aria-atomic="true"></div>

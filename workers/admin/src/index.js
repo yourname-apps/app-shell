@@ -15,6 +15,8 @@
 //   PUBLIC_URL, ACCESS_TEAM, ACCESS_AUD, SUPABASE_URL (vars, from shell.local.json via scripts/deploy.mjs)
 //   SUPABASE_PUBLISHABLE_KEY, ADMIN_EMAIL, ADMIN_PASSWORD (Worker secrets)
 //   ASSETS (the page's files), ADMIN_LIMITER and TEST_LIMITER (rate limits), JOBS (the jobs queue: step 5 test buttons)
+//   Phase 8: PAYMENTS (var, "true" only when the app turns payments on) opens GET /api/payments and POST /api/prices/save;
+//   otherwise both answer 404 and the page hides its Payments tab. Refunds stay in the Stripe dashboard.
 
 import { accessUser } from './access.js';
 import { adminCall } from './db.js';
@@ -81,6 +83,19 @@ export const ACTIONS = {
   },
   // Step 7: delete requests. The database enforces the windows (restore only in the first 3 days,
   // delete only after them); the customer is told by email either way.
+  // Phase 8 (payments on only): keep the price list. The Stripe price id is checked again by the database.
+  '/api/prices/save': {
+    check: (b) => /^[a-z][a-z0-9_]{0,39}$/.test(b.key) && isName(b.name) && typeof b.stripe_price === 'string'
+      && /^price_[A-Za-z0-9_]{8,64}$/.test(b.stripe_price) && (b.mode === 'payment' || b.mode === 'subscription')
+      && Number.isInteger(b.amount_cents) && b.amount_cents >= 50 && b.amount_cents <= 100000000
+      && typeof b.currency === 'string' && /^[a-z]{3}$/.test(b.currency)
+      && (b.mode === 'payment' ? b.interval === null || b.interval === undefined : b.interval === 'month' || b.interval === 'year')
+      && /^[a-z][a-z0-9_]{0,39}$/.test(b.grants) && isBool(b.active),
+    fn: 'admin_price_save',
+    params: (b) => ({ p_key: b.key, p_name: b.name.trim(), p_stripe_price: b.stripe_price, p_mode: b.mode, p_amount_cents: b.amount_cents,
+      p_currency: b.currency, p_interval: b.mode === 'payment' ? null : b.interval, p_grants: b.grants, p_active: b.active }),
+    payments: true,
+  },
   '/api/deletes/restore': {
     check: (b) => Number.isInteger(b.id) && b.id > 0,
     fn: 'admin_delete_restore', params: (b) => ({ p_id: b.id }),
@@ -130,6 +145,10 @@ async function api(request, env, email, path, rid, log) {
   if (request.method === 'GET') {
     if (path === '/api/overview') return fromDb(await adminCall(env, 'admin_overview', { p_actor: email }), 'overview');
     if (path === '/api/deletes') return fromDb(await adminCall(env, 'admin_delete_requests', { p_actor: email }), 'deletes');
+    if (path === '/api/payments') {                 // Phase 8: only when the app turns payments on
+      if (env.PAYMENTS !== 'true') return reply(404, { error: 'not found' }, 'not_found');
+      return fromDb(await adminCall(env, 'admin_payments', { p_actor: email }), 'payments');
+    }
     if (path === '/api/activity') {
       const n = Number(new URL(request.url).searchParams.get('limit') || 50);
       const limit = Number.isInteger(n) ? Math.min(Math.max(n, 1), 200) : 50;
@@ -141,6 +160,7 @@ async function api(request, env, email, path, rid, log) {
   const isTest = path === '/api/test/email' || path === '/api/test/fail';
   const action = ACTIONS[path];
   if (!action && !isTest) return reply(404, { error: 'not found' }, 'not_found');
+  if (action && action.payments && env.PAYMENTS !== 'true') return reply(404, { error: 'not found' }, 'not_found');
   if (!sameSite(request, env)) return reply(403, { error: 'refused: not from this page' }, 'cross_site');
   const text = await request.text();
   if (text.length > 4096) return reply(413, { error: 'too large' }, 'too_large');

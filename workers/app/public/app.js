@@ -32,6 +32,12 @@
       download: 'Download my data', downloaded: 'Your data was downloaded.', deleteSure: 'I understand: my account is locked at once, the admin deletes it after checking, and I have 3 days to restore it.',
       deleteBtn: 'Delete my account', needSure: 'Tick the box to confirm.', confirmRemove: 'Remove this person? If no one else looks after them, their details are deleted.',
       historyTitle: 'Recent activity', signout: 'Sign out', saved: 'Saved.',
+      payTitle: 'Purchases and plans', payFor: 'Pay for', payMe: 'Me', payBuy: 'Buy', paySubscribe: 'Subscribe', payPerMonth: '/ month', payPerYear: '/ year',
+      payHistory: 'My purchases', payNone: 'Nothing yet.', payAccessNone: 'No active purchases or plans.', payUntil: 'until', payForever: 'no end date',
+      payPortal: 'Manage cards, invoices and plans', payNote: 'Payment happens on Stripe’s secure page. We never see or keep your card.', payFor2: 'for',
+      payGoing: 'Opening Stripe’s secure page…', doneTitle: 'Thank you', doneWaiting: 'Waiting for Stripe to confirm your payment. This page updates by itself.',
+      doneOk: 'Payment confirmed. It now shows in your account.', doneSlow: 'Stripe hasn’t confirmed it yet. Nothing more to do: it shows in your account as soon as it arrives.',
+      doneBack: 'Back to my account',
       confirmed: 'Email confirmed. Welcome!', resetDone: 'Password changed. Please sign in with the new one.', changed: 'Password changed. Other devices were signed out.',
       mfaNowOn: '2-step sign-in is now on.', mfaNowOff: '2-step sign-in is now off.', idleOut: 'You were signed out after 30 minutes without activity.',
       signedOut: 'You are signed out.', checkHuman: 'Please complete the check above.', repeatMismatch: 'The two passwords are different.',
@@ -47,6 +53,7 @@
         current_wrong: 'The current password is wrong.', signed_out: 'Please sign in again.', invalid_fields: 'Please check the fields.',
         mfa_already_on: '2-step sign-in is already on.', account_locked: 'This account is locked: a request to delete it is being checked.',
         not_allowed: 'You can’t do that.', not_found: 'That is no longer there.', too_many: 'You reached the limit for this. Try again tomorrow.',
+        already_active: 'This plan is already active for that person.', payments_off: 'Payments aren’t available right now.',
         no_account: 'There’s no account with that email. Check the spelling.', network: 'Could not reach the server. Check your connection.', other: 'Something went wrong. Please try again.' },
     },
     es: {
@@ -75,6 +82,12 @@
       download: 'Descargar mis datos', downloaded: 'Se descargaron tus datos.', deleteSure: 'Entiendo: mi cuenta se bloquea al instante, el administrador la elimina tras revisarla y tengo 3 días para restablecerla.',
       deleteBtn: 'Eliminar mi cuenta', needSure: 'Marca la casilla para confirmar.', confirmRemove: '¿Quitar a esta persona? Si nadie más está a su cargo, se eliminan sus datos.',
       historyTitle: 'Actividad reciente', signout: 'Cerrar sesión', saved: 'Guardado.',
+      payTitle: 'Compras y planes', payFor: 'Pagar por', payMe: 'Yo', payBuy: 'Comprar', paySubscribe: 'Suscribirme', payPerMonth: '/ mes', payPerYear: '/ año',
+      payHistory: 'Mis compras', payNone: 'Todavía nada.', payAccessNone: 'No hay compras ni planes activos.', payUntil: 'hasta', payForever: 'sin fecha de fin',
+      payPortal: 'Gestionar tarjetas, facturas y planes', payNote: 'El pago se hace en la página segura de Stripe. Nunca vemos ni guardamos tu tarjeta.', payFor2: 'para',
+      payGoing: 'Abriendo la página segura de Stripe…', doneTitle: 'Gracias', doneWaiting: 'Esperando que Stripe confirme tu pago. Esta página se actualiza sola.',
+      doneOk: 'Pago confirmado. Ya aparece en tu cuenta.', doneSlow: 'Stripe todavía no lo confirmó. No tienes que hacer nada: aparecerá en tu cuenta en cuanto llegue.',
+      doneBack: 'Volver a mi cuenta',
       confirmed: 'Correo confirmado. ¡Bienvenido!', resetDone: 'Contraseña cambiada. Inicia sesión con la nueva.', changed: 'Contraseña cambiada. Se cerró la sesión en otros dispositivos.',
       mfaNowOn: 'La verificación en 2 pasos está activa.', mfaNowOff: 'La verificación en 2 pasos está desactivada.', idleOut: 'Se cerró tu sesión tras 30 minutos sin actividad.',
       signedOut: 'Has cerrado sesión.', checkHuman: 'Completa la verificación de arriba.', repeatMismatch: 'Las dos contraseñas son diferentes.',
@@ -90,6 +103,7 @@
         current_wrong: 'La contraseña actual no es correcta.', signed_out: 'Inicia sesión otra vez.', invalid_fields: 'Revisa los campos.',
         mfa_already_on: 'La verificación en 2 pasos ya está activa.', account_locked: 'Esta cuenta está bloqueada: se está revisando una solicitud para eliminarla.',
         not_allowed: 'No puedes hacer eso.', not_found: 'Eso ya no existe.', too_many: 'Llegaste al límite para esto. Inténtalo mañana.',
+        already_active: 'Ese plan ya está activo para esa persona.', payments_off: 'Los pagos no están disponibles ahora.',
         no_account: 'No hay ninguna cuenta con ese correo. Revisa cómo está escrito.', network: 'No se pudo conectar con el servidor. Revisa tu conexión.', other: 'Algo salió mal. Inténtalo otra vez.' },
     },
   };
@@ -98,6 +112,7 @@
   try { lang = localStorage.getItem('lang') || ''; } catch (e) { lang = ''; }
   if (lang !== 'en' && lang !== 'es') lang = /^es\b/i.test(navigator.language || '') ? 'es' : 'en';
   var cfg = null, me = null, view = 'loading', ts = {}, factorId = null, idleTimer = null, members = [], links = [];
+  var prices = [], mine = null;
   var $ = function (id) { return document.getElementById(id); };
   var all = function (s) { return Array.prototype.slice.call(document.querySelectorAll(s)); };
   var t = function (k) { return T[lang][k] || T.en[k] || k; };
@@ -122,7 +137,7 @@
     document.head.appendChild(s);
   }
   function renderTs() {
-    var box = { signin: 'ts-signin', signup: 'ts-signup', forgot: 'ts-forgot' }[view];
+    var box = { signin: 'ts-signin', signup: 'ts-signup', forgot: 'ts-forgot', account: cfg && cfg.payments ? 'ts-pay' : null }[view];
     if (!box || !window.turnstile || !cfg) return;
     if (ts[box] !== undefined) { try { window.turnstile.reset(ts[box]); } catch (e) { /* re-render below */ } return; }
     ts[box] = window.turnstile.render('#' + box, { sitekey: cfg.turnstile, language: lang, theme: 'dark' });
@@ -140,7 +155,7 @@
     all('.err').forEach(function (e) { e.textContent = ''; });
     var path = { signin: '/signin', signup: '/signup', forgot: '/forgot', account: '/account' }[name];
     if (push && path && location.pathname !== path) history.pushState({ v: name }, '', path);
-    if (name === 'signin' || name === 'signup' || name === 'forgot') { loadTurnstile(); renderTs(); }
+    if (name === 'signin' || name === 'signup' || name === 'forgot' || (name === 'account' && cfg && cfg.payments)) { loadTurnstile(); renderTs(); }
     if (name === 'account') startIdle(); else stopIdle();
   }
   function busy(form, on) { all('#' + form + ' button').forEach(function (b) { b.disabled = on; }); }
@@ -158,7 +173,7 @@
       me = res.data;
       if (me.lang && me.lang !== lang) setLang(me.lang, true);
       renderAccount(); show('account', true); if (note) msg(note);
-      loadLists();
+      loadLists(); if (cfg.payments) loadPay();
       return true;
     });
   }
@@ -171,7 +186,7 @@
     $('m-state').textContent = me.mfa ? t('mfaIsOn') : t('mfaIsOff');
     $('m-on').hidden = !me.mfa; $('m-off').hidden = !!me.mfa;
     $('dt-code-box').hidden = !me.mfa;
-    renderMembers(); renderLinks();
+    renderMembers(); renderLinks(); if (cfg && cfg.payments) renderPay();
     var ul = $('a-hist'); ul.textContent = '';
     (me.history || []).forEach(function (h) {
       var li = document.createElement('li'), when = new Date(h.at), a = document.createElement('span'), b = document.createElement('span');
@@ -189,7 +204,7 @@
     .map(function (k) { return t('r' + k.charAt(0).toUpperCase() + k.slice(1)); }).join(', '); }
   function day(v) { var d = new Date(v); return isNaN(d) ? '' : d.toLocaleDateString(lang, { month: 'short', day: 'numeric' }); }
   function loadLists() {
-    api('GET', '/auth/members').then(function (r) { if (r.ok) { members = r.data.items || []; renderMembers(); } });
+    api('GET', '/auth/members').then(function (r) { if (r.ok) { members = r.data.items || []; renderMembers(); afterMembers(); } });
     api('GET', '/auth/links').then(function (r) { if (r.ok) { links = r.data.items || []; renderLinks(); } });
   }
   function renderMembers() {
@@ -213,6 +228,7 @@
       ul.appendChild(li);
     });
   }
+  function afterMembers() { if (cfg && cfg.payments) renderPay(); }
   function resetMemberForm() { $('me-id').value = ''; $('me-name').value = ''; $('me-email').value = ''; $('me-year').value = '';
     $('me-save').textContent = t('addMember'); $('me-cancel').hidden = true; }
   function renderLinks() {
@@ -242,6 +258,96 @@
       ul.appendChild(li);
     });
   }
+  // ------------------------------------------------------------ Phase 8: payments (only when the app turns them on)
+  // The page never handles money: it asks the API for a Stripe page and goes there. Access appears only after
+  // Stripe's signed event reaches the API, never because this page was reached.
+  function money(cents, cur) {
+    try { return new Intl.NumberFormat(lang, { style: 'currency', currency: String(cur || 'usd').toUpperCase() }).format(cents / 100); }
+    catch (e) { return (cents / 100).toFixed(2) + ' ' + String(cur || '').toUpperCase(); }
+  }
+  function whoFor(f) { if (f === 'me') return t('payMe'); var m = members.filter(function (x) { return x.id === f; })[0]; return m ? m.name : ''; }
+  function loadPay() {
+    $('pay-card').hidden = false;
+    api('GET', '/auth/pay/prices').then(function (r) { if (r.ok) { prices = r.data.items || []; renderPay(); } else fail('e-pay', r); });
+    api('GET', '/auth/pay/mine').then(function (r) { if (r.ok) { mine = r.data; renderPay(); } });
+  }
+  function renderPay() {
+    if (!cfg || !cfg.payments || !$('pay-card')) return;
+    var sel = $('pay-for'), keep = sel.value; sel.textContent = '';
+    var o = el('option', t('payMe')); o.value = ''; sel.appendChild(o);
+    members.filter(function (m) { return m.can_pay; }).forEach(function (m) { var x = el('option', m.name); x.value = m.id; sel.appendChild(x); });
+    sel.value = keep; if (sel.value !== keep) sel.value = '';
+    var pl = $('pay-products'); pl.textContent = '';
+    prices.forEach(function (p) {
+      var li = el('li'), who = el('span', p.name, 'who');
+      who.appendChild(el('span', money(p.amount_cents, p.currency) + (p.interval === 'month' ? ' ' + t('payPerMonth') : p.interval === 'year' ? ' ' + t('payPerYear') : ''), 'sub'));
+      li.appendChild(who);
+      li.appendChild(btn(p.mode === 'subscription' ? t('paySubscribe') : t('payBuy'), function () { checkout(p.key); }, 'btn'));
+      pl.appendChild(li);
+    });
+    var al = $('pay-access'); al.textContent = '';
+    var acc = (mine && mine.access) || [];
+    if (!acc.length) al.appendChild(el('li', t('payAccessNone'), 'hint'));
+    acc.forEach(function (a) {
+      var li = el('li'), who = el('span', a.grants, 'who');
+      who.appendChild(el('span', t('payFor2') + ' ' + (a.for === 'me' ? t('payMe') : (a.name || '')) + ' · ' + (a.until ? t('payUntil') + ' ' + day(a.until) : t('payForever')), 'sub'));
+      li.appendChild(who); al.appendChild(li);
+    });
+    var hl = $('pay-history'); hl.textContent = '';
+    var ps = (mine && mine.purchases) || [];
+    if (!ps.length) hl.appendChild(el('li', t('payNone'), 'hint'));
+    ps.forEach(function (p) {
+      var li = el('li'), who = el('span', p.product, 'who');
+      who.appendChild(el('span', day(p.at) + ' · ' + money(p.amount_cents, p.currency) + ' · ' + t('payFor2') + ' ' + (p.for === 'me' ? t('payMe') : whoFor(p.for)), 'sub'));
+      li.appendChild(who); hl.appendChild(li);
+    });
+    $('pay-portal').hidden = !(mine && mine.has_billing);
+  }
+  // Only ever leave for Stripe's own pages.
+  function goStripe(url, host) {
+    var u; try { u = new URL(url); } catch (e) { return false; }
+    if (u.protocol !== 'https:' || u.hostname !== host) return false;
+    msg(t('payGoing')); window.location.assign(u.toString()); return true;
+  }
+  function checkout(key) {
+    $('e-pay').textContent = '';
+    var token = tsToken('ts-pay');
+    if (!token) { $('e-pay').textContent = t('checkHuman'); return; }
+    var body = { price: key, turnstile: token };
+    if ($('pay-for').value) body.member = $('pay-for').value;
+    all('#pay-products button').forEach(function (b) { b.disabled = true; });
+    api('POST', '/auth/pay/checkout', body).then(function (r) {
+      all('#pay-products button').forEach(function (b) { b.disabled = false; });
+      tsReset('ts-pay');
+      if (!r.ok) return fail('e-pay', r);
+      if (!goStripe(r.data.url, 'checkout.stripe.com')) $('e-pay').textContent = errText('other');
+    });
+  }
+  function portal() {
+    api('POST', '/auth/pay/portal', {}).then(function (r) {
+      if (!r.ok) return fail('e-pay', r);
+      if (!goStripe(r.data.url, 'billing.stripe.com')) $('e-pay').textContent = errText('other');
+    });
+  }
+  // Back from Stripe: wait for the signed event (via the API), never assume it.
+  function payDone() {
+    var r = new URLSearchParams(location.search).get('r') || '';
+    history.replaceState(null, '', '/pay/done');
+    show('paydone');
+    var out = $('done-text'), tries = 0;
+    out.textContent = t('doneWaiting');
+    if (!/^[0-9a-f-]{36}$/.test(r)) { out.textContent = t('doneSlow'); return; }
+    (function poll() {
+      api('GET', '/auth/pay/mine').then(function (res) {
+        if (res.status === 401) { show('signin', true); return; }
+        var ok = res.ok && (res.data.purchases || []).some(function (p) { return p.id === r; });
+        if (ok) { out.textContent = t('doneOk'); return; }
+        if (++tries >= 20) { out.textContent = t('doneSlow'); return; }
+        setTimeout(poll, 3000);
+      });
+    })();
+  }
+
   function showLocked() {
     me = null; show('locked', false);
     var a = $('lk-contact'), c = cfg && cfg.support;
@@ -436,6 +542,8 @@
     });
   });
   $('signout').addEventListener('click', function () { signOut(); });
+  $('pay-portal').addEventListener('click', function () { portal(); });
+  $('done-back').addEventListener('click', function () { loadMe(); });
   all('[data-go]').forEach(function (a) {
     a.addEventListener('click', function (ev) { ev.preventDefault(); msg(''); show(a.getAttribute('data-go'), true); });
   });
@@ -468,9 +576,13 @@
       });
       return;
     }
+    if (p === '/pay/done') { if (!cfg.payments) { history.replaceState(null, '', '/'); return route(); } return payDone(); }
     if (p === '/signup') return show('signup');
     if (p === '/forgot') return show('forgot');
-    loadMe().then(function (ok) { if (!ok && p !== '/signin') show('signin', true); });
+    loadMe().then(function (ok) {
+      if (!ok && p !== '/signin') show('signin', true);
+      if (ok && p === '/pay' && cfg.payments) { history.replaceState(null, '', '/account'); $('pay-card').scrollIntoView(); }
+    });
   }
   setLang(lang, true);
   fetch('/config.json', { credentials: 'omit' }).then(function (r) { return r.json(); }).then(function (c) {

@@ -15,7 +15,7 @@ const env = {
 const get = (path, method = 'GET') => worker.fetch(new Request(`https://app.example.com${path}`, { method }), env);
 
 test('every page path serves the one page file, never cached', async () => {
-  for (const p of ['/', '/signin', '/signup', '/forgot', '/account', '/auth/confirm']) {
+  for (const p of ['/', '/signin', '/signup', '/forgot', '/account', '/auth/confirm', '/pay', '/pay/done']) {
     const r = await get(p);
     assert.equal(r.status, 200, `${p} must not redirect (a redirect here loops forever)`);
     assert.equal(await r.text(), 'file:/index.html', p);
@@ -40,10 +40,18 @@ test('strict headers: own scripts + Turnstile only, talk only to itself and the 
 
 test('/config.json gives the page only public values', async () => {
   const j = await (await get('/config.json')).json();
-  assert.deepEqual(j, { api: 'https://api.example.com', turnstile: '0x4AAAAAAATEST', support: 'help@example.com' });
+  assert.deepEqual(j, { api: 'https://api.example.com', turnstile: '0x4AAAAAAATEST', support: 'help@example.com', payments: false });
 });
 
 test('only GET and HEAD', async () => {
   assert.equal((await get('/', 'POST')).status, 405);
   assert.equal((await get('/signin', 'DELETE')).status, 405);
+});
+
+test('Phase 8: config.json says payments are off unless the deploy turned them on', async () => {
+  assert.equal((await (await get('/config.json')).json()).payments, false);
+  const on = await worker.fetch(new Request('https://app.example.com/config.json'), { ...env, PAYMENTS: 'true' });
+  assert.equal((await on.json()).payments, true);
+  // the page may still only talk to itself and the API: Stripe is reached by leaving the page, never by fetch
+  assert.doesNotMatch(csp(env), /stripe/);
 });

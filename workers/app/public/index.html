@@ -91,6 +91,12 @@
     <p class="links"><a href="/signin" data-go="signin" data-i="backSignin">Back to sign in</a></p>
   </section>
 
+  <section class="card" id="v-paydone" hidden>
+    <h1 data-i="doneTitle">Thank you</h1>
+    <p id="done-text" aria-live="polite"></p>
+    <button class="btn ghost" type="button" id="done-back" data-i="doneBack">Back to my account</button>
+  </section>
+
   <section id="v-account" hidden>
     <div class="card">
       <h1><span data-i="hello">Hello</span>, <span id="a-name"></span></h1>
@@ -156,6 +162,18 @@
         <div class="err" id="e-invite" aria-live="polite"></div>
         <button class="btn ghost" type="submit" data-i="sendInvite">Send invite</button>
       </form>
+    </div>
+    <div class="card" id="pay-card" hidden>
+      <h2 data-i="payTitle">Purchases and plans</h2>
+      <ul class="rows" id="pay-access"></ul>
+      <label for="pay-for" data-i="payFor">Pay for</label><select id="pay-for"></select>
+      <ul class="rows" id="pay-products"></ul>
+      <div class="ts" id="ts-pay"></div>
+      <div class="err" id="e-pay" aria-live="polite"></div>
+      <h3 data-i="payHistory">My purchases</h3>
+      <ul class="rows" id="pay-history"></ul>
+      <button class="btn ghost" type="button" id="pay-portal" data-i="payPortal" hidden>Manage cards, invoices and plans</button>
+      <p class="hint" data-i="payNote">Payment happens on Stripe’s secure page. We never see or keep your card.</p>
     </div>
     <div class="card">
       <h2 data-i="dataTitle">My data</h2>

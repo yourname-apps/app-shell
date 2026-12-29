@@ -8,6 +8,8 @@
 //    one-time token in the address, which must never leak to another site);
 //  - images only from this site and data: (the 2-step QR code is a data: image from the API).
 // Settings: API_ORIGIN, TURNSTILE_SITE_KEY, SUPPORT_EMAIL (vars, from shell.local.json via scripts/deploy.mjs). ASSETS.
+// Phase 8: PAYMENTS ("true" only when the app turns payments on) shows the payments card; /pay and /pay/done are
+// where Stripe sends people back. The pages leave only for Stripe's own pages (checked in app.js).
 
 export function csp(env) {
   return ["default-src 'none'", "script-src 'self' https://challenges.cloudflare.com", 'frame-src https://challenges.cloudflare.com',
@@ -22,7 +24,7 @@ const COMMON = {
   'cross-origin-opener-policy': 'same-origin',
   'strict-transport-security': 'max-age=15552000; includeSubDomains',
 };
-const PAGES = new Set(['/', '/signin', '/signup', '/forgot', '/account', '/auth/confirm']);
+const PAGES = new Set(['/', '/signin', '/signup', '/forgot', '/account', '/auth/confirm', '/pay', '/pay/done']);
 
 export default {
   async fetch(request, env) {
@@ -32,7 +34,8 @@ export default {
       return new Response('method not allowed', { status: 405, headers: { ...headers, allow: 'GET, HEAD', 'cache-control': 'no-store' } });
     }
     if (url.pathname === '/config.json') {
-      return new Response(JSON.stringify({ api: env.API_ORIGIN, turnstile: env.TURNSTILE_SITE_KEY, support: env.SUPPORT_EMAIL || null }), {
+      return new Response(JSON.stringify({ api: env.API_ORIGIN, turnstile: env.TURNSTILE_SITE_KEY, support: env.SUPPORT_EMAIL || null,
+        payments: env.PAYMENTS === 'true' }), {
         headers: { ...headers, 'content-type': 'application/json', 'cache-control': 'no-store' } });
     }
     // Every page is the same small file; the script shows the right view. Ask the file host for "/"
