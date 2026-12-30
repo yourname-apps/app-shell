@@ -179,11 +179,15 @@ it shows this company's account.
 
 | Worker | Secrets |
 |---|---|
-| `api-worker` | `SUPABASE_PUBLISHABLE_KEY`, `SERVICE_EMAIL`, `SERVICE_PASSWORD`, `TURNSTILE_SECRET`, `SEND_EMAIL_HOOK_SECRET` |
-| `ai-tools-worker` | `SUPABASE_PUBLISHABLE_KEY`, `READER_EMAIL`, `READER_PASSWORD`, `WRITER_EMAIL`, `WRITER_PASSWORD`, `ACCESS_CLIENT_SECRET` |
-| `admin-worker` | `SUPABASE_PUBLISHABLE_KEY`, `ADMIN_EMAIL`, `ADMIN_PASSWORD` |
+| `api-worker` | `SUPABASE_PUBLISHABLE_KEY`, `SERVICE_EMAIL`, `SERVICE_PASSWORD`, `TURNSTILE_SECRET`, `SEND_EMAIL_HOOK_SECRET`, `DOOR_KEY` |
+| `ai-tools-worker` | `SUPABASE_PUBLISHABLE_KEY`, `READER_EMAIL`, `READER_PASSWORD`, `WRITER_EMAIL`, `WRITER_PASSWORD`, `ACCESS_CLIENT_SECRET`, `DOOR_KEY` |
+| `admin-worker` | `SUPABASE_PUBLISHABLE_KEY`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `DOOR_KEY` |
 | `jobs-worker` | `RESEND_API_KEY`, `ALERT_EMAIL` |
 | `app-worker` | None |
+
+`DOOR_KEY` is the exception: never type it. `npm run door-key` makes it, gives it to the three Workers and
+prints the one SQL line that turns the door on. It is never shown, and you keep no copy: if in doubt,
+`npm run door-key -- --rotate` replaces it with no downtime.
 
 With payments on, `api-worker` also needs `STRIPE_KEY` and `STRIPE_WEBHOOK_SECRET` (section 12).
 

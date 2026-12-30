@@ -85,6 +85,8 @@ jobs:
         run: npm run test:deploy
       - name: Run the tests of the setup command (names and settings of a new app)
         run: npm run test:setup
+      - name: Run the door key tests (every database call shows it)
+        run: npm run test:door
 
   tools-tests:
     name: tools-tests

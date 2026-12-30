@@ -3,7 +3,9 @@
 // api.admin_* functions and nothing else: no tables, no AI tools, no other functions.
 // Every function gets p_actor = the Access-verified email, and the database checks that
 // person is an active owner or admin before doing anything.
-// Settings: SUPABASE_URL (var), SUPABASE_PUBLISHABLE_KEY, ADMIN_EMAIL, ADMIN_PASSWORD (Worker secrets).
+// Settings: SUPABASE_URL (var), SUPABASE_PUBLISHABLE_KEY, ADMIN_EMAIL, ADMIN_PASSWORD, DOOR_KEY (Worker secrets).
+
+import { doorHeaders, signInHeaders } from '../../../shared/door.js';
 
 let cache = { token: null, expires: 0 };
 export function _resetTokenCache() { cache = { token: null, expires: 0 }; }
@@ -13,7 +15,7 @@ async function adminToken(env) {
   if (cache.token && now < cache.expires - 60_000) return cache.token;
   const r = await fetch(`${env.SUPABASE_URL}/auth/v1/token?grant_type=password`, {
     method: 'POST',
-    headers: { apikey: env.SUPABASE_PUBLISHABLE_KEY, 'content-type': 'application/json' },
+    headers: { apikey: env.SUPABASE_PUBLISHABLE_KEY, 'content-type': 'application/json', ...(await signInHeaders(env)) },
     body: JSON.stringify({ email: env.ADMIN_EMAIL, password: env.ADMIN_PASSWORD }),
   });
   if (!r.ok) throw new Error(`admin sign-in failed (${r.status})`);
@@ -44,6 +46,7 @@ export async function adminCall(env, fn, body) {
       apikey: env.SUPABASE_PUBLISHABLE_KEY,
       authorization: `Bearer ${token}`,
       'content-type': 'application/json',
+      ...doorHeaders(env),
     },
     body: JSON.stringify(body),
   });

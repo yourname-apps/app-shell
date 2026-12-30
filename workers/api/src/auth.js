@@ -41,6 +41,7 @@
 // path, status, a fixed reason. Never an email, a password, a code, a token or a name.
 
 import { BASE_HEADERS, turnstileOk, serviceToken } from './index.js';
+import { doorHeaders } from '../../../shared/door.js';
 import { isLeaked, CheckUnavailable } from './hibp.js';
 import * as pay from '#payments';
 
@@ -78,6 +79,7 @@ const SESSION_CLEAR = ['__Host-s', '__Host-r'].map(clear);
 async function sb(env, path, { method = 'POST', token, body } = {}) {
   const headers = { apikey: env.SUPABASE_PUBLISHABLE_KEY, 'content-type': 'application/json' };
   if (token) headers.authorization = `Bearer ${token}`;
+  if (path.startsWith('/rest/v1/')) Object.assign(headers, doorHeaders(env));   // the Data API only, not Supabase Auth
   const r = await fetch(`${env.SUPABASE_URL}${path}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
   const j = await r.json().catch(() => ({}));
   return { ok: r.ok, status: r.status, j };

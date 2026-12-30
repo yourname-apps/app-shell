@@ -21,6 +21,7 @@
 //   Phase 8 (only with payments on): STRIPE_KEY, STRIPE_WEBHOOK_SECRET (Worker secrets) · STRIPE_LIVE (var)
 // Logs carry a request ID, the path, the status and a short reason. Never names, emails or messages (C4).
 
+import { doorHeaders, signInHeaders } from '../../../shared/door.js';
 import { handleAuth } from './auth.js';
 import { sendEmailHook } from './hook.js';
 import * as pay from '#payments';   // payments.js, or payments-off.js when the module is off (wrangler alias)
@@ -76,7 +77,7 @@ export async function serviceToken(env) {
   if (cached.token && now < cached.expires - 60_000) return cached.token;
   const r = await fetch(`${env.SUPABASE_URL}/auth/v1/token?grant_type=password`, {
     method: 'POST',
-    headers: { apikey: env.SUPABASE_PUBLISHABLE_KEY, 'content-type': 'application/json' },
+    headers: { apikey: env.SUPABASE_PUBLISHABLE_KEY, 'content-type': 'application/json', ...(await signInHeaders(env)) },
     body: JSON.stringify({ email: env.SERVICE_EMAIL, password: env.SERVICE_PASSWORD }),
   });
   if (!r.ok) throw new Error(`sign-in failed (${r.status})`);
@@ -139,7 +140,7 @@ export default {
       const token = await serviceToken(env);
       const r = await fetch(`${env.SUPABASE_URL}/rest/v1/rpc/submit_sample_form`, {
         method: 'POST',
-        headers: { apikey: env.SUPABASE_PUBLISHABLE_KEY, authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+        headers: { apikey: env.SUPABASE_PUBLISHABLE_KEY, authorization: `Bearer ${token}`, 'content-type': 'application/json', ...doorHeaders(env) },
         body: JSON.stringify({ p_name: body.name, p_email: body.email, p_message: body.message }),
       });
       if (r.status === 400) { log(400, 'db_rejected'); return json(400, { error: 'invalid_fields' }, cors, rid); }
@@ -159,7 +160,7 @@ export default {
     try {
       const token = await serviceToken(env);
       const r = await fetch(`${env.SUPABASE_URL}/rest/v1/rpc/daily_maintenance`, { method: 'POST',
-        headers: { apikey: env.SUPABASE_PUBLISHABLE_KEY, authorization: `Bearer ${token}`, 'content-type': 'application/json' }, body: '{}' });
+        headers: { apikey: env.SUPABASE_PUBLISHABLE_KEY, authorization: `Bearer ${token}`, 'content-type': 'application/json', ...doorHeaders(env) }, body: '{}' });
       const d = await r.json().catch(() => ({}));
       if (!r.ok) { log('db_refused', { status: r.status }); throw new Error('daily run refused'); }
       for (const t of Array.isArray(d.tell) ? d.tell : []) {             // automatic deletes: tell each customer
