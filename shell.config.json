@@ -1,5 +1,7 @@
 {
-  "configVersion": 1,
+  "configVersion": 2,
+  "template": { "repo": "yourname-apps/app-shell", "version": "1.3.0" },
+  "app": { "name": "App", "slug": "" },
   "modules": {
     "payments": false,
     "homeServer": false
