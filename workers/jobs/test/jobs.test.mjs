@@ -154,6 +154,14 @@ test('email not set up (no key or sender) is permanent, not retried forever', as
   assert.equal(dlq[0].reason, 'email is not set up');
 });
 
+test('in a named app the dead-letter queue "<app>-jobs-dlq" still sends the alert, and "<app>-jobs" runs jobs', async () => {
+  await run('my-app-jobs-dlq', [msg({ id: ID, type: 'email', reason: 'bad recipient', permanent: true })]);
+  assert.equal(sent.length, 1);
+  assert.deepEqual(sent[0].body.to, ['alerts@example.com']);
+  await run('my-app-jobs', [msg(emailJob())]);
+  assert.deepEqual(sent.at(-1).body.to, [TO]);
+});
+
 test('a dead job becomes one alert email to ALERT_EMAIL, naming the job but not its contents', async () => {
   const dead = msg(emailJob(), 6);                            // moved here by Cloudflare after the retries
   await run('jobs-dlq', [dead]);

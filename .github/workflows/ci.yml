@@ -83,6 +83,8 @@ jobs:
         run: npm run test:worker
       - name: Run the tests of the deploy command's safety checks
         run: npm run test:deploy
+      - name: Run the tests of the setup command (names and settings of a new app)
+        run: npm run test:setup
 
   tools-tests:
     name: tools-tests

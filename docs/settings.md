@@ -151,7 +151,7 @@ The last two say "the main domain never sends email". **If the company already s
 
 ## 8. `shell.local.json`
 
-Copy `shell.local.example.json` to `shell.local.json` and fill it in. Git ignores it. None of these are secrets.
+`npm run setup` asks for these and saves them. Git ignores the file. None of these are secrets.
 
 | Name | Value |
 |---|---|

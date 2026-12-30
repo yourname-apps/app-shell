@@ -71,7 +71,7 @@ async function alertDeadJob(msg, env) {
 
 export default {
   async queue(batch, env) {
-    const dead = batch.queue === 'jobs-dlq';
+    const dead = /(^|-)jobs-dlq$/.test(batch.queue);
     for (const msg of batch.messages) {
       if (dead) await alertDeadJob(msg, env); else await runJob(msg, env);
     }

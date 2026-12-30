@@ -34,11 +34,13 @@ connects to the database directly: they use the Data API with a token for one na
 
 | Command | What it does |
 |---|---|
+| `npm run setup` | In a copy of the template: names the app and fills in its settings (`docs/new-app.md`) |
+| `npm run setup -- --check` | Shows which settings are ready and which are missing |
 | `npm run deploy:dry` | Rehearses a deploy. Changes nothing, works from any branch |
 | `npm run deploy` | Pushes database migrations, then deploys the five Workers |
 | `npm run deploy -- --only=api` | One Worker only: `api`, `app`, `tools`, `admin` or `jobs` (still pushes migrations) |
 | `npm run deploy -- --skip-db` | Workers only, no migrations |
-| `npm run test:worker` (also `tools`, `admin`, `jobs`, `app`, `deploy`) | Offline tests |
+| `npm run test:worker` (also `tools`, `admin`, `jobs`, `app`, `deploy`, `setup`) | Offline tests |
 | `supabase test db --network-id local-network` | Database tests, on your laptop's database |
 
 `npm run deploy` stops, before changing anything, unless you are signed in to this app's Cloudflare

@@ -2,6 +2,7 @@
 
 | File | Read it when |
 |---|---|
+| `new-app.md` | You make a new app from the template |
 | `settings.md` | You set up an app, or want to know what a setting should be |
 | `edge-rules.md` | You add a path to a Worker, or set up the firewall for a new domain |
 | `key-inventory.md` | You create, rotate or lose a key |
