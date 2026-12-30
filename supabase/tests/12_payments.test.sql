@@ -4,7 +4,7 @@
 -- Also: the module is off by default, customers see only their own, deletion leaves no person in the ledger.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(59);
+select plan(64);
 
 do $$ declare f regprocedure; begin for f in select p.oid::regprocedure from pg_proc p join pg_depend d on d.classid = 'pg_proc'::regclass and d.objid = p.oid and d.deptype = 'e' join pg_extension e on e.oid = d.refobjid and e.extname = 'pgtap' loop execute format('grant execute on function %s to authenticated, app_public, app_admin, app_read, app_write', f); end loop; end $$;
 grant usage on schema extensions to authenticated, app_public, app_admin, app_read, app_write;
@@ -172,10 +172,27 @@ set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"aaaaaaaa-0000-4000-8000-0000000000a1","role":"authenticated"}', true);
 select is(api.pay_has('sample_plan', current_setting('t.leo')::uuid), true, 'Leo has the plan');
 select is(api.pay_has('sample_plan'), false, 'Ana herself doesn''t: access goes to the person paid for');
+select is((select x ->> 'product' from jsonb_array_elements(api.pay_mine() -> 'access') x where x ->> 'grants' = 'sample_plan'),
+  'Sample plan', 'the access list names the product, not the grant key');
+select is((select x ->> 'renews' from jsonb_array_elements(api.pay_mine() -> 'access') x where x ->> 'grants' = 'sample_plan'),
+  'true', 'an active plan renews');
 select throws_ok(format('select api.pay_checkout_start(%L, %L)', 'sample_plan', current_setting('t.leo')), '23505', null,
   'a second subscription to the same plan for Leo is refused while one is active');
 
--- 9. Cancelled → access ends
+-- 9. Cancelled at the period end → still active, but no longer renews; then cancelled now → access ends
+reset role;
+set local role app_public;
+select is(api.pay_event(jsonb_build_object('id', 'evt_test_subupd01', 'type', 'customer.subscription.updated',
+  'data', jsonb_build_object('object', jsonb_build_object('id', 'sub_TESTleo0001', 'status', 'active',
+    'cancel_at_period_end', true, 'metadata', jsonb_build_object('request_id', current_setting('t.co3')::jsonb ->> 'request_id'),
+    'items', jsonb_build_object('data', jsonb_build_array(jsonb_build_object(
+      'current_period_end', extract(epoch from now() + interval '30 days')::bigint))))))),
+  'access_until_period_end', 'a plan cancelled at the period end keeps access until then');
+reset role;
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"aaaaaaaa-0000-4000-8000-0000000000a1","role":"authenticated"}', true);
+select is((select x ->> 'renews' from jsonb_array_elements(api.pay_mine() -> 'access') x where x ->> 'grants' = 'sample_plan'),
+  'false', 'and the access list says it won''t renew');
 reset role;
 set local role app_public;
 select is(api.pay_event(jsonb_build_object('id', 'evt_test_subdel01', 'type', 'customer.subscription.deleted',
@@ -213,6 +230,9 @@ select throws_ok($$ select api.ai_add('owner@example.com', 'payments', '{"kind":
   'P6: even the owner can''t add a payment through the AI tools');
 reset role;
 set local role app_read;
+select is((select x -> 'can_add' from jsonb_array_elements(api.ai_describe('owner@example.com')) x where x ->> 'table' = 'payments')::text
+          || (select x -> 'can_edit' from jsonb_array_elements(api.ai_describe('owner@example.com')) x where x ->> 'table' = 'payments')::text,
+  'falsefalse', 'P6: describe says payments can''t be added to or edited, even for the owner');
 select ok((select bool_and(not (x ? 'customer') and not (x ? 'request_id') and not (x ? 'stripe_ref'))
              from jsonb_array_elements(api.ai_query('owner@example.com', 'payments')) x)
       and jsonb_array_length(api.ai_query('owner@example.com', 'payments')) >= 4,

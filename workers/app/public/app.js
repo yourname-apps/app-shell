@@ -34,7 +34,7 @@
       historyTitle: 'Recent activity', signout: 'Sign out', saved: 'Saved.',
       payTitle: 'Purchases and plans', payFor: 'Pay for', payMe: 'Me', payBuy: 'Buy', paySubscribe: 'Subscribe', payPerMonth: '/ month', payPerYear: '/ year',
       payHistory: 'My purchases', payNone: 'Nothing yet.', payAccessNone: 'No active purchases or plans.', payUntil: 'until', payForever: 'no end date',
-      payPortal: 'Manage cards, invoices and plans', payNote: 'Payment happens on Stripe’s secure page. We never see or keep your card.', payFor2: 'for', payRefunded: 'refunded', payRefundedPart: 'partly refunded',
+      payPortal: 'Manage cards, invoices and plans', payNote: 'Payment happens on Stripe’s secure page. We never see or keep your card.', payFor2: 'for', payRefunded: 'refunded', payNoRenew: 'won’t renew', payRefundedPart: 'partly refunded',
       payGoing: 'Opening Stripe’s secure page…', doneTitle: 'Thank you', doneWaiting: 'Waiting for Stripe to confirm your payment. This page updates by itself.',
       doneOk: 'Payment confirmed. It now shows in your account.', doneSlow: 'Stripe hasn’t confirmed it yet. Nothing more to do: it shows in your account as soon as it arrives.',
       doneBack: 'Back to my account',
@@ -84,7 +84,7 @@
       historyTitle: 'Actividad reciente', signout: 'Cerrar sesión', saved: 'Guardado.',
       payTitle: 'Compras y planes', payFor: 'Pagar por', payMe: 'Yo', payBuy: 'Comprar', paySubscribe: 'Suscribirme', payPerMonth: '/ mes', payPerYear: '/ año',
       payHistory: 'Mis compras', payNone: 'Todavía nada.', payAccessNone: 'No hay compras ni planes activos.', payUntil: 'hasta', payForever: 'sin fecha de fin',
-      payPortal: 'Gestionar tarjetas, facturas y planes', payNote: 'El pago se hace en la página segura de Stripe. Nunca vemos ni guardamos tu tarjeta.', payFor2: 'para', payRefunded: 'reembolsado', payRefundedPart: 'reembolso parcial',
+      payPortal: 'Gestionar tarjetas, facturas y planes', payNote: 'El pago se hace en la página segura de Stripe. Nunca vemos ni guardamos tu tarjeta.', payFor2: 'para', payRefunded: 'reembolsado', payNoRenew: 'no se renueva', payRefundedPart: 'reembolso parcial',
       payGoing: 'Abriendo la página segura de Stripe…', doneTitle: 'Gracias', doneWaiting: 'Esperando que Stripe confirme tu pago. Esta página se actualiza sola.',
       doneOk: 'Pago confirmado. Ya aparece en tu cuenta.', doneSlow: 'Stripe todavía no lo confirmó. No tienes que hacer nada: aparecerá en tu cuenta en cuanto llegue.',
       doneBack: 'Volver a mi cuenta',
@@ -289,8 +289,10 @@
     var acc = (mine && mine.access) || [];
     if (!acc.length) al.appendChild(el('li', t('payAccessNone'), 'hint'));
     acc.forEach(function (a) {
-      var li = el('li'), who = el('span', a.grants, 'who');
-      who.appendChild(el('span', t('payFor2') + ' ' + (a.for === 'me' ? t('payMe') : (a.name || '')) + ' · ' + (a.until ? t('payUntil') + ' ' + day(a.until) : t('payForever')), 'sub'));
+      // The product's name when the server sends it (the grant key is for code); a cancelled plan says it won't renew.
+      var li = el('li'), who = el('span', a.product || a.grants, 'who');
+      who.appendChild(el('span', t('payFor2') + ' ' + (a.for === 'me' ? t('payMe') : (a.name || '')) + ' · ' + (a.until ? t('payUntil') + ' ' + day(a.until) : t('payForever')) +
+        (a.renews === false ? ' · ' + t('payNoRenew') : ''), 'sub'));
       li.appendChild(who); al.appendChild(li);
     });
     var hl = $('pay-history'); hl.textContent = '';
