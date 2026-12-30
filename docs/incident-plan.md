@@ -12,11 +12,18 @@ or a report from someone else.
 1. **Kill switch.** Cloudflare → your domain → Security → Security rules → **Kill switch: block all
    public functions** → turn it **on**. Every request to `api.<domain>` and `tools.<domain>` now gets 403.
    Check: `curl.exe -s -o NUL -w "%{http_code}" https://api.<domain>/health` → `403`.
-2. **AI tools.** In Claude → Settings → Connectors, disconnect the shell's AI tools connectors.
-3. **Database (only if the database itself may be misused).** Supabase → the project → Authentication →
+2. **Lock the database.** The kill switch covers only our own addresses; the database has one of its own at
+   Supabase. Supabase → SQL Editor → run `select app_private.guard_lock('why');` Every Data API request is
+   refused at once, even with a valid key, and everyone is signed out. In `act` mode the guard does this by
+   itself for the signs listed in `supabase/migrations/20261231120000_guard.sql`. See what it saw:
+   `select * from app_private.guard_events order by id desc limit 20;`
+   Open again (step 5): `select app_private.guard_unlock();`
+3. **AI tools only.** `select app_private.guard_ai(false);` switches them off for everyone (`true` = on again). You can also
+   disconnect the connectors: Claude → Settings → Connectors.
+4. **Service accounts (only if the database itself may be misused).** Supabase → the project → Authentication →
    Users: delete or ban the service accounts (api-worker, ai-reader, ai-writer, admin-kit) you suspect. Their old
    tokens stop working within the hour (token lifetime).
-4. **Backups keep running** (read-only role, locked bucket). Don't turn them off: they are your way back.
+5. **Backups keep running** (read-only role, locked bucket). Don't turn them off: they are your way back.
 
 ## 2. Look (what happened, how far it went)
 
@@ -38,6 +45,8 @@ in the repo. Generated values only: letters and numbers, 32+ characters.
 Follow the restore drill in `checks/restore-drill-log.md`: newest good backup from R2 → decrypt with the
 private key from the password manager → `pg_restore` into a new, empty database. **Then always re-create
 the two RLS event triggers as `postgres`** (the SQL is in the drill log) and run the check query.
+On a new project also run `alter role authenticator set pgrst.db_pre_request = 'gate.check'; notify pgrst, 'reload config';`:
+a backup doesn't carry role settings, and without this line the gate (door key and lock) is off.
 Recovery targets: lose at most 24 hours of data, back online within about 4 hours.
 
 ## 5. Recover
