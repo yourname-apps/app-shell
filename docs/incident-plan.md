@@ -9,12 +9,12 @@ or a report from someone else.
 
 ## 1. Contain (first 15 minutes)
 
-1. **Kill switch.** Cloudflare → your domain → Security → WAF → Custom rules → **Kill switch: block all
+1. **Kill switch.** Cloudflare → your domain → Security → Security rules → **Kill switch: block all
    public functions** → turn it **on**. Every request to `api.<domain>` and `tools.<domain>` now gets 403.
    Check: `curl.exe -s -o NUL -w "%{http_code}" https://api.<domain>/health` → `403`.
 2. **AI tools.** In Claude → Settings → Connectors, disconnect the shell's AI tools connectors.
 3. **Database (only if the database itself may be misused).** Supabase → the project → Authentication →
-   Users: delete or ban the service accounts (api-worker, ai-reader, ai-writer) you suspect. Their old
+   Users: delete or ban the service accounts (api-worker, ai-reader, ai-writer, admin-kit) you suspect. Their old
    tokens stop working within the hour (token lifetime).
 4. **Backups keep running** (read-only role, locked bucket). Don't turn them off: they are your way back.
 
@@ -42,7 +42,8 @@ Recovery targets: lose at most 24 hours of data, back online within about 4 hour
 
 ## 5. Recover
 
-1. Fix the cause (a PR with its 4 checks, never a change made only in a dashboard).
+1. Fix the cause (a PR with its 7 checks, never a change made only in a dashboard). The deploy command
+   only accepts the latest `main` with every check green, so undo a bad change with a PR that reverts it.
 2. Turn the **kill switch off**. Check `/health` → `200`, then run the health check by hand:
    `gh workflow run health.yml`.
 3. Reconnect the AI tools connectors.

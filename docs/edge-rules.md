@@ -80,13 +80,27 @@ Check after saving: `/hooks/stripe` without a signature answers the Worker's JSO
 
 URI path starts with `/forms/`, counted per IP, 10 requests per 10 seconds, action Block for 10 seconds.
 
-## 3. Tools allow-list (custom rule, on tools.<your domain>)
+## 3. Tools allow-list (custom rule, action **Block**)
 
-GET/POST to the AI tools server's own paths only (see `workers/ai-tools/README.md`).
+Only the 10 addresses the sign-in and the tools need reach the AI tools server.
 
-## 4. Kill switch (custom rule, normally **off**)
+```
+(http.host eq "tools.<your domain>" and not (
+  http.request.method in {"GET" "POST"} and http.request.uri.path in {"/mcp" "/mcp-read" "/authorize" "/callback"
+    "/oauth/token" "/oauth/register" "/.well-known/oauth-authorization-server" "/.well-known/oauth-protected-resource"
+    "/.well-known/oauth-protected-resource/mcp" "/.well-known/oauth-protected-resource/mcp-read"}
+))
+```
 
-"Block all public functions": turned on only during an incident (see `docs/incident-plan.md`).
+## 4. Kill switch (custom rule, action **Block**, placed first, normally **off**)
+
+Name: "Kill switch: block all public functions". Turned on only during an incident (see `docs/incident-plan.md`).
+
+```
+(http.host in {"api.<your domain>" "tools.<your domain>"})
+```
+
+The customer pages at `app.` still open, but nothing in them works. The admin kit stays reachable for staff.
 
 ## 5. HSTS for the whole domain (SSL/TLS setting, not a rule)
 

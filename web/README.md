@@ -1,6 +1,5 @@
 # Web
 
-Starter front end on Cloudflare Pages.
-
-- Holds only the publishable key, which can do nothing row-level security doesn't allow.
-- Talks to the API Worker, never to the database directly.
+Empty, on purpose. The customer pages live in `workers/app` (`app.<domain>`) and the admin pages in
+`workers/admin` (`admin.<domain>`). This folder is kept for a public website on the main domain, if an
+app wants one here. It would hold no keys and never talk to the database directly.
