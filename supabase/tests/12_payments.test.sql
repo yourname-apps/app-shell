@@ -4,7 +4,7 @@
 -- Also: the module is off by default, customers see only their own, deletion leaves no person in the ledger.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(58);
+select plan(59);
 
 do $$ declare f regprocedure; begin for f in select p.oid::regprocedure from pg_proc p join pg_depend d on d.classid = 'pg_proc'::regclass and d.objid = p.oid and d.deptype = 'e' join pg_extension e on e.oid = d.refobjid and e.extname = 'pgtap' loop execute format('grant execute on function %s to authenticated, app_public, app_admin, app_read, app_write', f); end loop; end $$;
 grant usage on schema extensions to authenticated, app_public, app_admin, app_read, app_write;
@@ -196,6 +196,12 @@ select is(api.pay_event('{"id":"evt_test_refund01","type":"charge.refunded","dat
 reset role;
 select is((select sum(amount_cents)::int from app_private.billing_ledger where request_id::text = current_setting('t.co1')::jsonb ->> 'request_id'),
   0, 'the ledger nets the payment and its refund to zero');
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"aaaaaaaa-0000-4000-8000-0000000000a1","role":"authenticated"}', true);
+select is((select p ->> 'refunded' from jsonb_array_elements(api.pay_mine() -> 'purchases') p
+            where p ->> 'id' = current_setting('t.co1')::jsonb ->> 'request_id'), 'full',
+  'my purchase list says the purchase was refunded');
+reset role;
 
 -- 11. The ledger is add-only
 select throws_ok($$ update app_private.billing_ledger set amount_cents = 0 $$, '42501', null, 'the ledger can''t be changed');
