@@ -4,9 +4,11 @@
   "description": "Empty, security-first app shell template",
   "scripts": {
     "setup": "node scripts/setup.mjs",
+    "door-key": "node scripts/door-key.mjs",
     "deploy": "node scripts/deploy.mjs",
     "deploy:dry": "node scripts/deploy.mjs --dry-run",
     "test:deploy": "node --test scripts/test/deploy-checks.test.mjs",
+    "test:door": "node --test scripts/test/door.test.mjs",
     "test:setup": "node --test scripts/test/setup.test.mjs",
     "test:worker": "node --test workers/api/test/index.test.mjs workers/api/test/auth.test.mjs workers/api/test/payments.test.mjs && node --conditions=payments-off --test workers/api/test/payments-off.test.mjs",
     "test:tools": "node --import ./workers/ai-tools/test/cloudflare-shim.mjs --test workers/ai-tools/test/units.test.mjs workers/ai-tools/test/oauth-flow.test.mjs",

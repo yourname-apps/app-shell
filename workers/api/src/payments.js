@@ -21,6 +21,7 @@
 // Logs: request id, path, status, a fixed reason. Never an email, an amount, a card detail or a Stripe secret.
 
 import { turnstileOk, serviceToken } from './index.js';
+import { doorHeaders } from '../../../shared/door.js';
 
 export const enabled = true;
 
@@ -177,7 +178,7 @@ export async function stripeWebhook(request, env, log, rid) {
 
   const token = await serviceToken(env);
   const r = await fetch(`${env.SUPABASE_URL}/rest/v1/rpc/pay_event`, { method: 'POST',
-    headers: { apikey: env.SUPABASE_PUBLISHABLE_KEY, authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+    headers: { apikey: env.SUPABASE_PUBLISHABLE_KEY, authorization: `Bearer ${token}`, 'content-type': 'application/json', ...doorHeaders(env) },
     body: JSON.stringify({ p_event: ev }) });
   const j = await r.json().catch(() => null);
   if (!r.ok) {
@@ -193,6 +194,6 @@ export async function stripeWebhook(request, env, log, rid) {
 // ---------------------------------------------------------------- daily run
 export async function payDaily(env, token) {
   const r = await fetch(`${env.SUPABASE_URL}/rest/v1/rpc/pay_daily`, { method: 'POST',
-    headers: { apikey: env.SUPABASE_PUBLISHABLE_KEY, authorization: `Bearer ${token}`, 'content-type': 'application/json' }, body: '{}' });
+    headers: { apikey: env.SUPABASE_PUBLISHABLE_KEY, authorization: `Bearer ${token}`, 'content-type': 'application/json', ...doorHeaders(env) }, body: '{}' });
   return r.ok ? r.json().catch(() => ({})) : { error: r.status };
 }

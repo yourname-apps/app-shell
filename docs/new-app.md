@@ -27,7 +27,8 @@ value of every setting; the section numbers below point there.
    the app's name.
 8. **`npm run setup` again**, for the settings you have now. Everything should say OK.
 9. **First deploy** (section 10 has the wider login it needs): `npm run deploy:dry`, then `npm run deploy`.
-10. **Worker secrets** (section 9). Then turn on Supabase's Send Email hook (section 3).
+10. **Worker secrets** (section 9). Then turn on Supabase's Send Email hook (section 3),
+    and run `npm run door-key`: from then on the database answers only this app's own Workers.
 11. **Backups and alerts**: the Actions secrets and variables (section 2). Run the backup and the health check
     by hand once, and do one restore drill (`../checks/restore-drill-log.md`).
 12. **Claude connectors** (section 11), and payments if the app charges (section 12).

@@ -20,10 +20,11 @@ or a report from someone else.
    Open again (step 5): `select app_private.guard_unlock();`
 3. **AI tools only.** `select app_private.guard_ai(false);` switches them off for everyone (`true` = on again). You can also
    disconnect the connectors: Claude → Settings → Connectors.
-4. **Service accounts (only if the database itself may be misused).** Supabase → the project → Authentication →
+4. **Door key.** If a Worker secret may have leaked, replace it with no downtime: `npm run door-key -- --rotate`.
+5. **Service accounts (only if the database itself may be misused).** Supabase → the project → Authentication →
    Users: delete or ban the service accounts (api-worker, ai-reader, ai-writer, admin-kit) you suspect. Their old
    tokens stop working within the hour (token lifetime).
-5. **Backups keep running** (read-only role, locked bucket). Don't turn them off: they are your way back.
+6. **Backups keep running** (read-only role, locked bucket). Don't turn them off: they are your way back.
 
 ## 2. Look (what happened, how far it went)
 
