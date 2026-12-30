@@ -1,8 +1,6 @@
 # Shared
 
-Code used by more than one part:
-- the Data API client
-- the settings check (fails fast if a required setting is missing)
-- the logger, which stamps every request with an ID so one request can be traced across parts
+Empty for now. Each Worker holds its own copy of the little it needs, so each can be read, tested and
+deployed alone. Code moves here only when several Workers need the same large piece.
 
 No secrets and no app-specific code here.

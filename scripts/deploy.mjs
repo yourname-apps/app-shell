@@ -8,10 +8,14 @@
 //      Admin kit       -> admin.<your domain>   (behind a Cloudflare Access self-hosted app)
 //      Jobs Worker     -> no web address at all (queues + one daily Cron Trigger)
 //      App Worker      -> app.<your domain>   (customer pages; always a subdomain, never the main domain)
+// Before anything changes, scripts/deploy-checks.mjs stops the deploy unless: you are signed in to this
+// app's Cloudflare account, this folder is linked to this app's Supabase project, and this is the latest
+// main with every CI check green. There is no option to skip them. A dry run doesn't need them.
 // Options: --dry-run (build and check only), --only=api, --only=app, --only=tools, --only=admin or --only=jobs,
 //          --skip-db (no migrations).
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { execSync } from 'node:child_process';
+import { CheckError, accountId, checkCloudflare, checkSupabase, checkGit, checkCi, repoFromRemote } from './deploy-checks.mjs';
 
 const LOCAL = 'shell.local.json';
 const args = process.argv.slice(2);
@@ -33,6 +37,12 @@ if (!/^https:\/\/[a-z0-9]+\.supabase\.co$/.test(supabaseUrl)) {
   fail(`${LOCAL}: set "supabaseUrl" to your project's address (https://YOUR-PROJECT-REF.supabase.co).`);
 }
 
+// This app's Cloudflare account. Written into every generated config, so Wrangler can't pick another one.
+let cfAccount = null;
+if (!dry || local.cloudflareAccountId) {
+  try { cfAccount = accountId(local.cloudflareAccountId); } catch (e) { fail(e.message); }
+}
+
 // Remove // comments from a JSONC file, but never inside "strings" (URLs contain //).
 function stripComments(text) {
   let out = '', inStr = false;
@@ -48,6 +58,7 @@ function stripComments(text) {
 
 function build(dir, host, extra) {
   const cfg = JSON.parse(stripComments(readFileSync(`${dir}/wrangler.jsonc`, 'utf8')));
+  if (cfAccount) cfg.account_id = cfAccount;   // only ever this account
   cfg.workers_dev = false;     // workers.dev would skip the domain's firewall and rate limits
   cfg.preview_urls = false;    // no extra preview addresses
   if (host) cfg.routes = [{ pattern: host, custom_domain: true }];   // Cloudflare creates the DNS record and certificate
@@ -151,6 +162,39 @@ if (!only || only === 'admin') {
   }));
 }
 
-const run = (cmd) => { console.log(`> ${cmd}`); execSync(cmd, { stdio: 'inherit' }); };
+// Everything we start gets the account id too: a leftover CLOUDFLARE_ACCOUNT_ID can't point elsewhere.
+const env = { ...process.env, ...(cfAccount ? { CLOUDFLARE_ACCOUNT_ID: cfAccount } : {}) };
+const run = (cmd) => { console.log(`> ${cmd}`); execSync(cmd, { stdio: 'inherit', env }); };
+// Ask a tool for a fact. `hint` says what to do if the tool can't answer: no answer means no deploy.
+const ask = (cmd, hint) => {
+  try { return execSync(cmd, { encoding: 'utf8', env, stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 20 * 1024 * 1024 }); } catch (e) {
+    if (hint === null) return String(e.stdout || '');        // the caller reads the answer even on failure
+    throw new CheckError(hint);
+  }
+};
+
+if (!dry) {
+  try {
+    console.log('Safety checks (nothing has changed yet):');
+    const name = checkCloudflare(ask('npx wrangler whoami --json', null), cfAccount);
+    console.log(`  OK  Cloudflare account: ${name}`);
+    if (!skipDb) {
+      const file = 'supabase/.temp/project-ref';             // written by `supabase link`
+      const ref = checkSupabase(existsSync(file) ? readFileSync(file, 'utf8') : null, supabaseUrl, process.env.SUPABASE_PROJECT_ID);
+      console.log(`  OK  Supabase project: ${ref}`);
+    }
+    ask('git fetch --quiet origin main', 'GitHub: could not read main. Check your connection and `gh auth status`.');
+    const head = ask('git rev-parse HEAD', 'Git: this folder is not a repository.').trim();
+    checkGit({ changes: ask('git status --porcelain', 'Git: could not read the changes.'), head,
+      main: ask('git rev-parse origin/main', 'Git: there is no main on GitHub.').trim() });
+    const repo = repoFromRemote(ask('git remote get-url origin', 'Git: this folder has no "origin".'));
+    const answer = ask(`gh api "repos/${repo}/commits/${head}/check-runs?per_page=100"`,
+      'GitHub: could not read the checks. Run `gh auth status` and sign in if needed.');
+    console.log(`  OK  main is up to date and all ${checkCi(JSON.parse(answer).check_runs)} checks are green`);
+  } catch (e) {
+    fail(`\nStopped, nothing was deployed.\n${e instanceof CheckError ? e.message : 'A safety check could not read its answer. Try again.'}`);
+  }
+}
+
 if (!dry && !skipDb) run('supabase db push --remote');
 for (const cfg of workers) run(`npx wrangler deploy --config ${cfg}${dry ? ' --dry-run' : ''}`);

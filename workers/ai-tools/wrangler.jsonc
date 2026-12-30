@@ -1,5 +1,5 @@
-// AI tools Worker settings, read by scripts/deploy.mjs (which adds your domain, GitHub user id,
-// Supabase address and key-value store id from the git-ignored shell.local.json).
+// AI tools Worker settings, read by scripts/deploy.mjs (which adds your domain, Access
+// address, Supabase address and key-value store id from the git-ignored shell.local.json).
 {
   "$schema": "../../node_modules/wrangler/config-schema.json",
   "name": "ai-tools-worker",            // generic name, per the shell naming rule

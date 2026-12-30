@@ -7,12 +7,16 @@ The public back end (forms and app routes), on Cloudflare Workers.
 - Accepts requests only from the app's own domains (CORS allowlist).
 
 ## Layout
-- `src/`: code, one file per route
-- `test/`: tests for this Worker only
-- `wrangler.toml`: Cloudflare settings (added in Phase 3)
+- `src/index.js`: routing, `/health`, the sample form, the daily run
+- `src/auth.js`, `src/hibp.js`: customer accounts and the leaked-password check
+- `src/hook.js`: Supabase's Send Email hook
+- `src/payments.js`, `src/payments-off.js`: the payments module, and what replaces it when it is off
+- `test/`: `npm run test:worker` (forms, customer accounts, payments on and off)
+- `wrangler.jsonc`: Cloudflare settings; `scripts/deploy.mjs` adds your own values
 
 ## Secrets
-Listed here by name only, never their values. None yet.
+Names only, never values: `SUPABASE_PUBLISHABLE_KEY`, `SERVICE_EMAIL`, `SERVICE_PASSWORD`,
+`TURNSTILE_SECRET`, `SEND_EMAIL_HOOK_SECRET`. With payments on, also `STRIPE_KEY` and `STRIPE_WEBHOOK_SECRET`.
 
 ## Customer accounts (Phase 7 step 6)
 - `src/auth.js`: `/auth/*` for the customer pages on app.<domain> only (sign-up, confirm, sign-in,

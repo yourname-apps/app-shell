@@ -3,4 +3,4 @@
 Setup script, Tailscale and tunnel config, backup puller and standby restore check.
 Outgoing connections only: no router port is ever opened. Checklist rows H1 to H7.
 
-Built in Phase 8.
+Not built yet: Phase 9.

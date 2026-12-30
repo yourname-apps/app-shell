@@ -25,6 +25,8 @@ Naming in the password manager: `<project> · <what>` (for example `<project> ·
 | Turnstile site key | `shell.local.json` (git-ignored), deployed as the var `TURNSTILE_SITE_KEY` of the App Worker | Not secret: shown to browsers for the bot check | App Worker | Only if the widget is recreated |
 | Admin kit Access AUD tag | `shell.local.json` (git-ignored), deployed as the var `ACCESS_AUD` | Not secret: names which Access app the admin kit trusts | Admin kit Worker | Only if the Access app is recreated |
 | AI tools Worker secrets (all) | Cloudflare (`npx wrangler secret list --name <worker>`) | See the rows above | AI tools Worker | With the key each one holds |
+| Stripe restricted key `STRIPE_KEY` (`rk_…`), only with payments on | Password manager; Worker secret of the API Worker | Create Checkout and Customer Portal sessions; can't refund or list customers | API Worker | Yearly, or at once if leaked |
+| Stripe webhook signing secret `STRIPE_WEBHOOK_SECRET` (`whsec_…`), only with payments on | Password manager; Worker secret of the API Worker | Lets the API Worker prove an event really came from Stripe | API Worker | Yearly, or at once if leaked |
 | Turnstile secret | Cloudflare Turnstile; Worker secret `TURNSTILE_SECRET` | Verify form challenges | API Worker | Yearly |
 | R2 token (bucket-scoped, Object Read & Write) | Password manager; GitHub secrets `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | Add and read files in the backup bucket; can't delete or overwrite (bucket lock) | Nightly backup, weekly check | Yearly |
 | Backup encryption key, private (`AGE-SECRET-KEY-…`) | Password manager only | Opens every backup | You, for restores | Only if it may have leaked: new key pair, then keep the old private key until its backups expire |

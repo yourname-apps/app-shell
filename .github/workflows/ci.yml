@@ -2,7 +2,8 @@
 # Seven checks, all REQUIRED before anything can merge (the repo ruleset):
 #   secret-scan    : gitleaks scans the whole history for keys and passwords (R2)
 #   database-tests : builds a fresh database from the migrations and runs all pgTAP tests (R1, C1, C3, R5, S1-S3)
-#   worker-tests   : API Worker (forms, and customer accounts: sessions, 2-step, resets, email hook; S9, S11)
+#   worker-tests   : API Worker (forms, and customer accounts: sessions, 2-step, resets, email hook; S9, S11),
+#                    and the deploy command's safety checks (right accounts, green main)
 #   tools-tests    : AI tools Worker
 #   admin-tests    : admin kit Worker (Access token check, same-site writes, input checks; S6)
 #   jobs-tests     : jobs Worker (retries with growing waits, dead-letter alert, logs without addresses; S4, S5)
@@ -80,6 +81,8 @@ jobs:
       # payments module both built in and switched off. npm only runs the script; nothing is installed.
       - name: Run the API Worker tests (Node's built-in test runner, nothing to install)
         run: npm run test:worker
+      - name: Run the tests of the deploy command's safety checks
+        run: npm run test:deploy
 
   tools-tests:
     name: tools-tests
@@ -92,7 +95,7 @@ jobs:
           persist-credentials: false
       - name: Install the exact dependencies from the lock file, without running any install scripts
         run: npm ci --ignore-scripts
-      - name: Run the AI tools Worker tests (offline - fake GitHub and database, real OAuth library)
+      - name: Run the AI tools Worker tests (offline - fake Access sign-in and database, real OAuth library)
         run: npm run test:tools
 
   admin-tests:
