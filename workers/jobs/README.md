@@ -10,6 +10,9 @@ nothing on the internet can call it. It wakes only for:
 - **queue `jobs-dlq`**: each dead job becomes one alert email to `ALERT_EMAIL`, naming the job id,
   type and reason, never its contents (S4: nothing fails silently).
 - **a daily Cron Trigger** (09:17 UTC): adds one `heartbeat` job, proving the queue still works.
+- **every 5 minutes**: the watch (`src/watch.js`) reads the guard's alarms from the database, rings the
+  owner's phone through Healthchecks.io and emails what each alarm means. It signs in as the service account
+  `watch` (role `app_watch`), which can read alarm codes and nothing else. Setup: `docs/settings.md`, section 13.
 
 ## Email
 - Sent through Resend from `MAIL_FROM` (the `mail.` subdomain verified in Resend), with the job id
@@ -28,7 +31,8 @@ nothing on the internet can call it. It wakes only for:
 - Var: `APP_NAME` (in `wrangler.jsonc`), `MAIL_FROM` (from `shell.local.json` `mailFrom`, default
   `no-reply@mail.<domain>`), optional `ALERT_LANG` (`en` or `es`).
 - Var `SUPPORT_EMAIL` (from `shell.local.json` `supportEmail`): named in the delete emails.
-- Worker secrets: `RESEND_API_KEY` (sending-only key for one domain), `ALERT_EMAIL`.
+- Worker secrets: `RESEND_API_KEY` (sending-only key for one domain), `ALERT_EMAIL`;
+  for the watch also `SUPABASE_PUBLISHABLE_KEY`, `WATCH_EMAIL`, `WATCH_PASSWORD`, `DOOR_KEY` and, last, `HC_PING_KEY`.
 - Job type `owner_email`: owner-only templates (`owner_delete_reminder`), always to `ALERT_EMAIL`.
 - Every email's HTML says its language (`<html lang="en|es">`), so mail apps don't offer to translate it.
 

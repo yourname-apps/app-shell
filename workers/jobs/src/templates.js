@@ -93,6 +93,14 @@ export const TEMPLATES = {
     es: { subject: '{{app}}: {{count}} solicitud(es) de eliminar cuenta pendientes',
           body: '{{count}} solicitud(es) para eliminar una cuenta llevan 7 días o más esperando.\n\nAbre el kit de administración → Solicitudes de eliminación para eliminarlas (o restablecer una, si el cliente te contactó a tiempo). Las solicitudes con 30 días se eliminan automáticamente.' },
   },
+  // To the owner: a guard alarm (Phase 10 step 4). Codes and fixed sentences only, never a name or data.
+  guard_alarm: {
+    vars: ['level', 'code', 'what', 'todo', 'action', 'at'],
+    en: { subject: '{{app}} {{level}} ALARM: {{code}}',
+          body: '{{what}}\n\nWhat to do: {{todo}}\n\nWhat the guard did by itself: {{action}}\nTime (UTC): {{at}}\n\nThis email holds no links on purpose: open Supabase or your emergency protocol yourself.' },
+    es: { subject: 'ALARMA {{level}} de {{app}}: {{code}}',
+          body: '{{what}}\n\nQué hacer: {{todo}}\n\nQué hizo el guardián por sí solo: {{action}}\nHora (UTC): {{at}}\n\nEste correo no lleva enlaces a propósito: abre tú mismo Supabase o tu protocolo de emergencia.' },
+  },
   // Sent to ALERT_EMAIL when a job failed every retry (S4). Names the job, never its contents.
   alert_job_failed: {
     vars: ['job', 'type', 'reason', 'at'],

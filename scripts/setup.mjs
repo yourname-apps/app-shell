@@ -76,7 +76,7 @@ console.log('Never type a password or a secret key here: this only needs names a
 
 const missingTools = [['git', 'git --version'], ['GitHub CLI', 'gh --version'], ['gitleaks', 'gitleaks version'], ['Supabase CLI', 'supabase --version'], ['Docker', 'docker --version']]
   .filter(([, cmd]) => tool(cmd) === null).map(([n]) => n);
-console.log(missingTools.length ? `Tools missing on this laptop: ${missingTools.join(', ')} (docs/settings.md, section 13). You can go on and install them later.\n` : 'Tools: all installed.\n');
+console.log(missingTools.length ? `Tools missing on this laptop: ${missingTools.join(', ')} (docs/settings.md, section 14). You can go on and install them later.\n` : 'Tools: all installed.\n');
 
 console.log('1) Names');
 const name = await askFor('Name people will see (for example My App)', appName, current.slug ? current.name : null);

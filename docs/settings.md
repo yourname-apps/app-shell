@@ -85,6 +85,7 @@ select id, 'app_public', 'API Worker' from auth.users where email = 'api-worker@
 | `ai-reader@example.com` | `app_read` | AI tools, reading |
 | `ai-writer@example.com` | `app_write` | AI tools, writing |
 | `admin-kit@example.com` | `app_admin` | Admin kit |
+| `watch@example.com` | `app_watch` | Jobs Worker, reading the guard's alarms |
 
 `backup_reader` is a database role, not an Auth user. Set its password as a hash with
 `scripts/role-password-hash.mjs` (how to is at the top of that file).
@@ -182,10 +183,10 @@ it shows this company's account.
 | `api-worker` | `SUPABASE_PUBLISHABLE_KEY`, `SERVICE_EMAIL`, `SERVICE_PASSWORD`, `TURNSTILE_SECRET`, `SEND_EMAIL_HOOK_SECRET`, `DOOR_KEY` |
 | `ai-tools-worker` | `SUPABASE_PUBLISHABLE_KEY`, `READER_EMAIL`, `READER_PASSWORD`, `WRITER_EMAIL`, `WRITER_PASSWORD`, `ACCESS_CLIENT_SECRET`, `DOOR_KEY` |
 | `admin-worker` | `SUPABASE_PUBLISHABLE_KEY`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `DOOR_KEY` |
-| `jobs-worker` | `RESEND_API_KEY`, `ALERT_EMAIL` |
+| `jobs-worker` | `RESEND_API_KEY`, `ALERT_EMAIL`, `SUPABASE_PUBLISHABLE_KEY`, `WATCH_EMAIL`, `WATCH_PASSWORD`, `HC_PING_KEY`, `DOOR_KEY` |
 | `app-worker` | None |
 
-`DOOR_KEY` is the exception: never type it. `npm run door-key` makes it, gives it to the three Workers and
+`DOOR_KEY` is the exception: never type it. `npm run door-key` makes it, gives it to the four Workers and
 prints the one SQL line that turns the door on. It is never shown, and you keep no copy: if in doubt,
 `npm run door-key -- --rotate` replaces it with no downtime.
 
@@ -234,7 +235,23 @@ company needs its own Stripe account.
 
 `"live": true` is only for a real app's production, after every go-live check in `checks/p8-payments.md`.
 
-## 13. Laptop (phase 2)
+## 13. Phone alarms: Healthchecks.io (phase 10)
+
+Free plan: 20 checks per account; each app uses 4. One project per app, with a passkey on the account.
+
+| Check (name = what your phone shows) | Slug | Period | Grace |
+|---|---|---|---|
+| `<app>: guard is silent` | `guard` | 5 minutes | 30 minutes |
+| `<app>: RED ALARM` | `alarm-red` | 365 days | 1 day |
+| `<app>: orange alarm` | `alarm-orange` | 365 days | 1 day |
+| `<app>: backup missing` | `backup` | 1 day | 3 hours |
+
+Project Settings → **ping key** → create: it is the secret `HC_PING_KEY` of the jobs Worker and of GitHub Actions.
+Integrations → the phone app (ntfy: a long random topic name, because whoever knows it can read it; highest
+priority for "down") and email. In the phone's settings, let that app ring through Do Not Disturb.
+Try it: `select app_private.guard_test('red');` in the SQL Editor.
+
+## 14. Laptop (phase 2)
 
 - Tools: Git, Node.js, GitHub CLI, gitleaks, Supabase CLI (the version in `ci.yml`), Docker Desktop, `age`.
 - Usage statistics off: `supabase telemetry disable` and `npx wrangler telemetry disable`.

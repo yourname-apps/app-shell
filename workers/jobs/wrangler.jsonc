@@ -1,6 +1,6 @@
 // Jobs Worker settings, read by scripts/deploy.mjs (which adds the sender address from shell.local.json).
 // This Worker has NO web address: no route, no custom domain, no workers.dev, no previews.
-// It only wakes up for queue messages and one daily Cron Trigger, so nothing on the internet can call it.
+// It only wakes up for queue messages and two Cron Triggers, so nothing on the internet can call it.
 {
   "$schema": "../../node_modules/wrangler/config-schema.json",
   "name": "jobs-worker",                // generic name, per the shell naming rule
@@ -23,6 +23,7 @@
       { "queue": "jobs-dlq", "max_batch_size": 10, "max_batch_timeout": 5, "max_retries": 5 }
     ]
   },
-  // Once a day at 09:17 UTC (an odd minute avoids the busy top of the hour). Free plan: 5 per account.
-  "triggers": { "crons": ["17 9 * * *"] }
+  // Once a day at 09:17 UTC (an odd minute avoids the busy top of the hour): the heartbeat job.
+  // Every 5 minutes: the watch, which rings your phone (src/watch.js). Free plan: 5 per account; the shell uses 3.
+  "triggers": { "crons": ["17 9 * * *", "*/5 * * * *"] }
 }

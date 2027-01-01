@@ -29,6 +29,8 @@ value of every setting; the section numbers below point there.
 9. **First deploy** (section 10 has the wider login it needs): `npm run deploy:dry`, then `npm run deploy`.
 10. **Worker secrets** (section 9). Then turn on Supabase's Send Email hook (section 3),
     and run `npm run door-key`: from then on the database answers only this app's own Workers.
+    Set up the phone alarms (section 13), send a test alarm, and when a live drill has passed switch the guard
+    on: `select app_private.guard_mode('act');`
 11. **Backups and alerts**: the Actions secrets and variables (section 2). Run the backup and the health check
     by hand once, and do one restore drill (`../checks/restore-drill-log.md`).
 12. **Claude connectors** (section 11), and payments if the app charges (section 12).

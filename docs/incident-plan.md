@@ -7,6 +7,11 @@ One page to follow when something looks wrong. Work top to bottom. Write down th
 Security Insights), a key that may have leaked, a sign-in you didn't make, data that changed by itself,
 or a report from someone else.
 
+**When the phone rings:** the name of the check says what it is. `RED ALARM`: start at step 1 now. `orange alarm`:
+read the email that explains it, within the hour. `guard is silent`: nobody is watching; check the status pages of
+Cloudflare and Supabase, then `select mode, last_run_at from app_private.guard_state;`. `backup missing`: run
+`gh workflow run backup.yml` and read its log.
+
 ## 1. Contain (first 15 minutes)
 
 1. **Kill switch.** Cloudflare → your domain → Security → Security rules → **Kill switch: block all

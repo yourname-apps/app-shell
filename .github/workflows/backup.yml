@@ -8,6 +8,7 @@
 #   secrets:   BACKUP_DATABASE_URL  (session pooler URL for backup_reader, sslmode=require, NO password in it)
 #              BACKUP_DATABASE_PASSWORD  (backup_reader's password, kept apart so GitHub always masks it whole)
 #              R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_ENDPOINT  (the bucket-scoped token)
+#              HC_PING_KEY  (optional: Healthchecks.io ping key; your phone rings when no backup arrives)
 #   variables: R2_BUCKET (e.g. shell-backups), BACKUP_AGE_RECIPIENT (public key, age1...),
 #              BACKUP_PG_MAJOR (the database's major version, e.g. 17)
 name: Nightly backup
@@ -100,3 +101,14 @@ jobs:
           if [ "$remote" != "$size" ]; then echo "::error::Uploaded size ${remote} differs from ${size}"; exit 1; fi
           rm -f backup.dump.age
           echo "Backup uploaded: ${key} (${size} bytes, encrypted)" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      # Only after a good backup. If this signal stops coming, for any reason, the phone rings.
+      - name: Tell the phone alarm that a backup arrived
+        if: steps.cfg.outputs.run == 'true'
+        env:
+          HC_PING_KEY: ${{ secrets.HC_PING_KEY }}
+        run: |
+          if [ -z "$HC_PING_KEY" ]; then echo "::notice::HC_PING_KEY not set: no phone alarm for a missing backup."; exit 0; fi
+          # Quiet on purpose: an error message could show the address, which holds the key.
+          curl -fsS -m 10 --retry 3 -o /dev/null "https://hc-ping.com/${HC_PING_KEY}/backup" 2>/dev/null \
+            || echo "::warning::The backup is fine, but the phone alarm service did not answer."
