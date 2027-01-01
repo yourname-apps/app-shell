@@ -6,6 +6,7 @@
 //                        A job that can never work (bad input, unknown type) goes to jobs-dlq at once.
 //   queue "jobs-dlq"  -> every dead job becomes an alert email to ALERT_EMAIL (S4: never silent).
 //   daily Cron Trigger -> adds one "heartbeat" job, proving the queue and consumer still work.
+//   every 5 minutes    -> the watch: reads the guard's alarms and rings your phone (src/watch.js).
 // Logs (S5): one JSON line per event with the job id, type, attempt, wait and a fixed reason.
 // Never an email address, a name, a subject or any job content.
 // A job: { id: "<uuid>", type: "email" | "heartbeat" | "test_fail", ...what that type needs }.
@@ -13,6 +14,7 @@
 // Settings: APP_NAME, MAIL_FROM (vars); RESEND_API_KEY, ALERT_EMAIL (secrets); ALERT_LANG (optional var).
 
 import { HANDLERS, PermanentError, sendEmail } from './handlers.js';
+import { runWatch, WATCH_CRON } from './watch.js';
 
 const log = (o) => console.log(JSON.stringify(o));
 const isId = (v) => typeof v === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(v);
@@ -78,6 +80,7 @@ export default {
   },
 
   async scheduled(event, env) {
+    if (event.cron === WATCH_CRON) return runWatch(env);
     const id = crypto.randomUUID();
     await env.JOBS.send({ id, type: 'heartbeat' });
     log({ event: 'cron_ok', job: id, type: 'heartbeat' });

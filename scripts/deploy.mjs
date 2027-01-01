@@ -6,7 +6,7 @@
 //      API Worker      -> api.<your domain>
 //      AI tools Worker -> tools.<your domain>
 //      Admin kit       -> admin.<your domain>   (behind a Cloudflare Access self-hosted app)
-//      Jobs Worker     -> no web address at all (queues + one daily Cron Trigger)
+//      Jobs Worker     -> no web address at all (queues + two Cron Triggers)
 //      App Worker      -> app.<your domain>   (customer pages; always a subdomain, never the main domain)
 // Before anything changes, scripts/deploy-checks.mjs stops the deploy unless: you are signed in to this
 // app's Cloudflare account, this folder is linked to this app's Supabase project, and this is the latest
@@ -87,7 +87,8 @@ if (!only || only === 'jobs') {
   }
   workers.push(build('workers/jobs', null, (cfg) => {
     cfg.vars = { ...(cfg.vars || {}), MAIL_FROM: mailFrom,     // sender; the domain must be verified in Resend
-      SUPPORT_EMAIL: supportEmail };                           // named in the delete emails
+      SUPPORT_EMAIL: supportEmail,                             // named in the delete emails
+      SUPABASE_URL: supabaseUrl };                             // the watch reads the guard's alarms there
   }));
 }
 // Phase 8: payments are OFF unless shell.local.json says { "payments": { "enabled": true } }.

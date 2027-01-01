@@ -1,7 +1,7 @@
 // The small rules behind `npm run door-key`, kept apart so they can be tested.
 
 /** The Workers that talk to the database. The test finds them again in the code, so none can be forgotten. */
-export const DOOR_WORKERS = ['api', 'ai-tools', 'admin'];
+export const DOOR_WORKERS = ['api', 'ai-tools', 'admin', 'jobs'];
 
 /** A Worker's own name from its wrangler.jsonc (it changes when an app is named). */
 export function workerName(text) {
